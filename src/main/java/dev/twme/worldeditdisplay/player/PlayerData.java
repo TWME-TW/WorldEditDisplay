@@ -180,6 +180,10 @@ public class PlayerData {
         this.bedrockPlayer = bedrockPlayer;
     }
 
+    public boolean isBedrockPrimitiveText() {
+        return bedrockPlayer && bedrockPrimitiveText;
+    }
+
     public void setBedrockPrimitiveText(boolean bedrockPrimitiveText) {
         this.bedrockPrimitiveText = bedrockPrimitiveText;
     }

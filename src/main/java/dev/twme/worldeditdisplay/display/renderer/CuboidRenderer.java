@@ -139,12 +139,15 @@ public class CuboidRenderer extends RegionRenderer<CuboidRegion> {
     private void renderXZPlane(double x1, double y, double z1, double x2, double z2,
                                double spacingX, double spacingZ, Color color) {
         float thickness = settings.getCuboidGridThickness();
+        boolean skipBoundary = isBedrockViewer() && renderBox;
         for (double z = z1; z <= z2; z += spacingZ) {
+            if (skipBoundary && z == z1) continue;
             if (z > z1 && z2 - z < SKIP_THRESHOLD) continue;
             renderGridLine(new Line(new Vector3f((float) x1, (float) y, (float) z),
                 new Vector3f((float) x2, (float) y, (float) z)), color, thickness, Axis.Z, z1, z2);
         }
         for (double x = x1; x <= x2; x += spacingX) {
+            if (skipBoundary && x == x1) continue;
             if (x > x1 && x2 - x < SKIP_THRESHOLD) continue;
             renderGridLine(new Line(new Vector3f((float) x, (float) y, (float) z1),
                 new Vector3f((float) x, (float) y, (float) z2)), color, thickness, Axis.X, x1, x2);
@@ -154,12 +157,15 @@ public class CuboidRenderer extends RegionRenderer<CuboidRegion> {
     private void renderXYPlane(double x1, double y1, double z, double x2, double y2,
                                double spacingX, double spacingY, Color color) {
         float thickness = settings.getCuboidGridThickness();
+        boolean skipBoundary = isBedrockViewer() && renderBox;
         for (double y = y1; y <= y2; y += spacingY) {
+            if (skipBoundary && y == y1) continue;
             if (y > y1 && y2 - y < SKIP_THRESHOLD) continue;
             renderGridLine(new Line(new Vector3f((float) x1, (float) y, (float) z),
                 new Vector3f((float) x2, (float) y, (float) z)), color, thickness, Axis.Y, y1, y2);
         }
         for (double x = x1; x <= x2; x += spacingX) {
+            if (skipBoundary && x == x1) continue;
             if (x > x1 && x2 - x < SKIP_THRESHOLD) continue;
             renderGridLine(new Line(new Vector3f((float) x, (float) y1, (float) z),
                 new Vector3f((float) x, (float) y2, (float) z)), color, thickness, Axis.X, x1, x2);
@@ -169,12 +175,15 @@ public class CuboidRenderer extends RegionRenderer<CuboidRegion> {
     private void renderYZPlane(double x, double y1, double z1, double y2, double z2,
                                double spacingY, double spacingZ, Color color) {
         float thickness = settings.getCuboidGridThickness();
+        boolean skipBoundary = isBedrockViewer() && renderBox;
         for (double z = z1; z <= z2; z += spacingZ) {
+            if (skipBoundary && z == z1) continue;
             if (z > z1 && z2 - z < SKIP_THRESHOLD) continue;
             renderGridLine(new Line(new Vector3f((float) x, (float) y1, (float) z),
                 new Vector3f((float) x, (float) y2, (float) z)), color, thickness, Axis.Z, z1, z2);
         }
         for (double y = y1; y <= y2; y += spacingY) {
+            if (skipBoundary && y == y1) continue;
             if (y > y1 && y2 - y < SKIP_THRESHOLD) continue;
             renderGridLine(new Line(new Vector3f((float) x, (float) y, (float) z1),
                 new Vector3f((float) x, (float) y, (float) z2)), color, thickness, Axis.Y, y1, y2);

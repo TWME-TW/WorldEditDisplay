@@ -41,43 +41,47 @@ final class BedrockTextShape implements Shape {
     }
 
     @Override
-    public void spawn() {
+    public synchronized void spawn() {
         if (spawned) return;
         spawned = true;
         try {
             draw(viewers);
         } catch (RuntimeException | LinkageError error) {
-            remove();
+            try {
+                remove();
+            } catch (RuntimeException | LinkageError cleanupError) {
+                error.addSuppressed(cleanupError);
+            }
             throw error;
         }
     }
 
     @Override
-    public void remove() {
+    public synchronized void remove() {
         if (!spawned) return;
         spawned = false;
         for (UUID viewer : viewers) GeyserPrimitiveText.remove(viewer, firstId, panels.size());
     }
 
     @Override
-    public boolean isSpawned() {
+    public synchronized boolean isSpawned() {
         return spawned;
     }
 
     @Override
-    public void addViewer(UUID viewerId) {
+    public synchronized void addViewer(UUID viewerId) {
         if (viewers.add(viewerId) && spawned) draw(Set.of(viewerId));
     }
 
     @Override
-    public void removeViewer(UUID viewerId) {
+    public synchronized void removeViewer(UUID viewerId) {
         if (viewers.remove(viewerId) && spawned) {
             GeyserPrimitiveText.remove(viewerId, firstId, panels.size());
         }
     }
 
     @Override
-    public Set<UUID> getViewerUUIDs() {
+    public synchronized Set<UUID> getViewerUUIDs() {
         return Set.copyOf(viewers);
     }
 
@@ -88,7 +92,7 @@ final class BedrockTextShape implements Shape {
 
     @Override
     public int getEntityCount() {
-        return 0;
+        return panels.size();
     }
 
     @Override
@@ -97,7 +101,7 @@ final class BedrockTextShape implements Shape {
     }
 
     @Override
-    public void translate(double x, double y, double z) {
+    public synchronized void translate(double x, double y, double z) {
         offsetX += x;
         offsetY += y;
         offsetZ += z;
