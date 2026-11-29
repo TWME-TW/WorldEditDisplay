@@ -25,6 +25,7 @@ import dev.twme.worldeditdisplay.config.PlayerRenderSettings;
 import dev.twme.worldeditdisplay.display.renderer.BedrockTextGeometry.Stroke;
 import dev.twme.worldeditdisplay.player.PlayerData;
 import dev.twme.worldeditdisplay.region.Region;
+import dev.twme.worldeditdisplay.util.GeyserPrimitiveText;
 
 /**
  * Abstract base class for rendering regions.
@@ -43,6 +44,7 @@ public abstract class RegionRenderer<T extends Region> {
     protected final UUID playerUUID;
     protected final PlayerRenderSettings settings;
     private final boolean bedrockViewer;
+    private boolean bedrockBatchOpen;
     // pool of shapes
     protected final List<Shape> shapes;
     private final Map<LineKey, Shape> retainedLineShapes;
@@ -81,7 +83,7 @@ public abstract class RegionRenderer<T extends Region> {
         this.player = player;
         this.playerUUID = player.getUniqueId();
         this.settings = settings;
-        this.bedrockViewer = PlayerData.getPlayerData(player).isBedrockPlayer();
+        this.bedrockViewer = PlayerData.getPlayerData(player).isBedrockPrimitiveText();
         this.shapes = new ArrayList<>();
         this.retainedLineShapes = new HashMap<>();
         this.retainedLineShapeSet = new HashSet<>();
@@ -98,28 +100,47 @@ public abstract class RegionRenderer<T extends Region> {
      */
     public abstract Class<T> getRegionType();
 
+    protected boolean isBedrockViewer() {
+        return bedrockViewer;
+    }
+
     /**
      * Remove all shapes and clear the pool
      */
     public void clear() {
         renderOrigin = null;
-        for (Shape shape : shapes) {
-            try {
-                shape.remove();
-            } catch (Exception e) {
-                plugin.getLogger().log(Level.WARNING, "Failed to remove shape", e);
+        Runnable removeAll = () -> {
+            for (Shape shape : shapes) {
+                try {
+                    shape.remove();
+                } catch (Exception e) {
+                    plugin.getLogger().log(Level.WARNING, "Failed to remove shape", e);
+                }
             }
+        };
+        if (bedrockViewer) {
+            GeyserPrimitiveText.batch(removeAll);
+        } else {
+            removeAll.run();
         }
         shapes.clear();
         retainedLineShapes.clear();
         retainedLineShapeSet.clear();
         retainedLinePass = null;
+        if (bedrockBatchOpen) {
+            bedrockBatchOpen = false;
+            GeyserPrimitiveText.endBatch();
+        }
         currentRetainedLineStats = RetainedLineStats.empty();
         lastRetainedLineStats = RetainedLineStats.empty();
         lastRebaseOrigin = null;
     }
 
     protected void beginRetainedLineRender() {
+        if (bedrockViewer && !bedrockBatchOpen) {
+            GeyserPrimitiveText.beginBatch();
+            bedrockBatchOpen = true;
+        }
         renderOrigin = null;
         currentRetainedLineStats = RetainedLineStats.empty();
         removeNonRetainedShapes();
@@ -148,29 +169,36 @@ public abstract class RegionRenderer<T extends Region> {
      * translated, which costs one teleport per line instead of a despawn and respawn.
      */
     protected void finishRetainedLineRender() {
-        if (retainedLinePass == null) return;
-        Map<LineKey, PendingLine> pass = retainedLinePass;
-        retainedLinePass = null;
+        try {
+            if (retainedLinePass == null) return;
+            Map<LineKey, PendingLine> pass = retainedLinePass;
+            retainedLinePass = null;
 
-        boolean translated = false;
-        if (!pass.keySet().equals(retainedLineShapes.keySet())) {
-            translated = translateRetainedLines(pass.keySet());
-            if (!translated) removeStaleLines(pass.keySet());
-        }
-        for (Map.Entry<LineKey, PendingLine> entry : pass.entrySet()) {
-            if (retainedLineShapes.containsKey(entry.getKey())) {
-                if (!translated) currentRetainedLineStats = currentRetainedLineStats.withReusedLine();
-                continue;
+            boolean translated = false;
+            if (!pass.keySet().equals(retainedLineShapes.keySet())) {
+                translated = translateRetainedLines(pass.keySet());
+                if (!translated) removeStaleLines(pass.keySet());
             }
-            PendingLine line = entry.getValue();
-            Shape shape = createLineShape(line.line(), line.color(), line.thickness());
-            retainedLineShapes.put(entry.getKey(), shape);
-            retainedLineShapeSet.add(shape);
-            shapes.add(shape);
-            currentRetainedLineStats = currentRetainedLineStats.withSpawnedLine();
-        }
+            for (Map.Entry<LineKey, PendingLine> entry : pass.entrySet()) {
+                if (retainedLineShapes.containsKey(entry.getKey())) {
+                    if (!translated) currentRetainedLineStats = currentRetainedLineStats.withReusedLine();
+                    continue;
+                }
+                PendingLine line = entry.getValue();
+                Shape shape = createLineShape(line.line(), line.color(), line.thickness());
+                retainedLineShapes.put(entry.getKey(), shape);
+                retainedLineShapeSet.add(shape);
+                shapes.add(shape);
+                currentRetainedLineStats = currentRetainedLineStats.withSpawnedLine();
+            }
 
-        lastRetainedLineStats = currentRetainedLineStats;
+            lastRetainedLineStats = currentRetainedLineStats;
+        } finally {
+            if (bedrockBatchOpen) {
+                bedrockBatchOpen = false;
+                GeyserPrimitiveText.endBatch();
+            }
+        }
     }
 
     private boolean translateRetainedLines(Collection<LineKey> requested) {
@@ -180,8 +208,7 @@ public abstract class RegionRenderer<T extends Region> {
         if (offset == null) return false;
 
         Map<LineKey, Shape> moved = new HashMap<>();
-        // One bundle for the whole move, so the client sees every line in its new place at once.
-        plugin.getPacketShapeFactory().batch(() -> {
+        Runnable moveAll = () -> {
             for (int index = 0; index < previous.size(); index++) {
                 Shape shape = retainedLineShapes.get(previous.get(index));
                 try {
@@ -192,7 +219,13 @@ public abstract class RegionRenderer<T extends Region> {
                 }
                 moved.put(next.get(index), shape);
             }
-        });
+        };
+        if (bedrockViewer) {
+            GeyserPrimitiveText.batch(moveAll);
+        } else {
+            // One bundle for the whole move, so the client sees every line in its new place at once.
+            plugin.getPacketShapeFactory().batch(moveAll);
+        }
         // On failure the lines keep their old keys, so the respawn path replaces all of them.
         if (moved.size() != previous.size()) return false;
         retainedLineShapes.clear();
@@ -531,7 +564,7 @@ public abstract class RegionRenderer<T extends Region> {
     public int getEntityCount() {
         int count = 0;
         for (Shape shape : shapes) {
-            count += shape.getEntityUUIDs().size();
+            count += shape.getEntityCount();
         }
         return count;
     }
@@ -543,7 +576,7 @@ public abstract class RegionRenderer<T extends Region> {
     public int getRetainedLineEntityCount() {
         int count = 0;
         for (Shape shape : retainedLineShapes.values()) {
-            count += shape.getEntityUUIDs().size();
+            count += shape.getEntityCount();
         }
         return count;
     }
@@ -590,6 +623,10 @@ public abstract class RegionRenderer<T extends Region> {
     }
 
     protected record Line(Vector3f start, Vector3f end, Stroke stroke) {
+        public Line {
+            if (stroke == null) stroke = Stroke.AUTO;
+        }
+
         protected Line(Vector3f start, Vector3f end) {
             this(start, end, Stroke.AUTO);
         }

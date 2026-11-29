@@ -55,7 +55,7 @@ class BedrockTextGeometryTest {
 
     @Test
     void horizontalFacesFillTheXSpanWhileReachingBothZEdges() {
-        for (int[] size : new int[][] {{10, 9}, {9, 16}, {1, 1}}) {
+        for (int[] size : new int[][] {{10, 9}, {9, 16}, {1, 1}, {4, 3}, {6, 5}, {7, 6}, {11, 7}}) {
             for (float y : new float[] {-60, -54}) {
                 Vector3f min = new Vector3f(-99, y, -76);
                 Vector3f max = new Vector3f(min).add(size[0], 0, size[1]);
@@ -81,7 +81,7 @@ class BedrockTextGeometryTest {
 
     @Test
     void horizontalCuboidFillsInsetOnlyTheXEdges() {
-        for (int[] size : new int[][] {{10, 9}, {9, 16}, {1, 1}, {6, 4}}) {
+        for (int[] size : new int[][] {{10, 9}, {9, 16}, {1, 1}, {6, 4}, {4, 3}, {6, 5}, {7, 6}}) {
             for (float y : new float[] {-60, -54}) {
                 Vector3f start = new Vector3f(-120, y, -51);
                 Vector3f xEnd = new Vector3f(start).add(size[0], 0, 0);
@@ -200,6 +200,54 @@ class BedrockTextGeometryTest {
             assertEquals(10, panel.position().y, 0.0001);
             assertTrue(new Vector3f(0, -1, 0).equals(panel.rotation().transform(new Vector3f(0, 1, 0)), 0.0001f));
         }
+    }
+
+    @Test
+    void longLinesBeyondMaxColumnsStillReachBothEndpoints() {
+        var gridPanels = BedrockTextGeometry.line(new Vector3f(0, 0, 0), new Vector3f(100, 0, 0), 0.02f);
+        assertEquals(64, gridPanels.size());
+        assertContinuousLine(gridPanels, 100);
+
+        var edgePanels = BedrockTextGeometry.line(new Vector3f(0, 0, 0), new Vector3f(250, 0, 0), 0.06f);
+        assertEquals(64, edgePanels.size());
+        assertContinuousLine(edgePanels, 250);
+    }
+
+    @Test
+    void parallelStrokeAxisFallsBackWithoutNaN() {
+        var panels = BedrockTextGeometry.line(new Vector3f(0, 0, 0), new Vector3f(6, 0, 0),
+                0.06f, new Stroke(Axis.X, 1));
+        assertTrue(!panels.isEmpty());
+        for (var panel : panels) {
+            assertTrue(panel.position().isFinite());
+            assertTrue(Float.isFinite(panel.scale()) && panel.scale() > 0);
+            assertTrue(panel.rotation().transform(new Vector3f(0, 1, 0)).isFinite());
+        }
+        assertContinuousLine(panels, 6);
+    }
+
+    @Test
+    void skewedAndTriangularFacesKeepStripPanelCountBounded() {
+        var triangle = BedrockTextGeometry.face(
+                new Vector3f(0, 0, 0), new Vector3f(10, 0, 0), new Vector3f(3, 10, 0), true);
+        assertTrue(triangle.size() >= 24 && triangle.size() <= 48, "triangle panels: " + triangle.size());
+
+        var rhombus = BedrockTextGeometry.face(
+                new Vector3f(0, 0, 0), new Vector3f(10, 0, 0), new Vector3f(5, 8, 0), false);
+        assertTrue(rhombus.size() >= 24 && rhombus.size() <= 48, "rhombus panels: " + rhombus.size());
+    }
+
+    @Test
+    void bedrockTextShapeReportsPanelCountAsEntityCount() {
+        var panels = BedrockTextGeometry.line(new Vector3f(0, 0, 0), new Vector3f(6, 0, 0), 0.02f);
+        var shape = new BedrockTextShape(panels, org.bukkit.Color.RED, true);
+        assertEquals(panels.size(), shape.getEntityCount());
+    }
+
+    @Test
+    void lineNormalizesNullStrokeToAuto() {
+        var line = new RegionRenderer.Line(new Vector3f(0, 0, 0), new Vector3f(1, 0, 0), null);
+        assertEquals(Stroke.AUTO, line.stroke());
     }
 
     private static void assertContinuousLine(List<BedrockTextGeometry.Panel> panels, float length) {

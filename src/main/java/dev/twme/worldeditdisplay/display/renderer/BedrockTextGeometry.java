@@ -47,7 +47,12 @@ final class BedrockTextGeometry {
         }
         right.div(length);
         Vector3f referenceUp = stroke.up(right);
-        Vector3f up = referenceUp.fma(-right.dot(referenceUp), right).normalize();
+        Vector3f up = referenceUp.fma(-right.dot(referenceUp), right);
+        if (up.lengthSquared() < SIZE_EPSILON * SIZE_EPSILON) {
+            up = Stroke.AUTO.up(right);
+            up.fma(-right.dot(up), right);
+        }
+        up.normalize();
         boolean inward = stroke.inward() != 0;
         Vector3f bottomLeft = new Vector3f(start);
         if (!inward) bottomLeft.fma(-thickness / 2, up);
@@ -80,7 +85,8 @@ final class BedrockTextGeometry {
                 (int) Math.ceil(edgeShift / Math.max(width / 24, 0.025f))));
         boolean horizontalRectangle = !triangle && shear == 0 && right.y == 0 && up.y == 0
                 && ((right.z == 0 && up.x == 0) || (right.x == 0 && up.z == 0));
-        PanelType type = horizontalRectangle ? PanelType.HORIZONTAL_FACE : PanelType.FACE;
+        PanelType type = strips > 1 ? PanelType.STRIP_FACE
+                : horizontalRectangle ? PanelType.HORIZONTAL_FACE : PanelType.FACE;
         if (horizontalRectangle && cuboid) type = PanelType.CUBOID_HORIZONTAL_FACE;
         List<Panel> panels = new ArrayList<>();
         for (int i = 0; i < strips; i++) {
@@ -123,15 +129,18 @@ final class BedrockTextGeometry {
         }
 
         RowLayout layout = fitRows(rectangle.width(), rectangle.height(), 1, line);
-        if (!line) {
+        if (!line && type != PanelType.STRIP_FACE) {
             for (int rows = 2; rows <= MAX_ROWS; rows++) {
                 RowLayout candidate = fitRows(rectangle.width(), rectangle.height(), rows, false);
                 if (candidate.coverage() > layout.coverage() + SIZE_EPSILON) layout = candidate;
             }
         }
         if (type == PanelType.HORIZONTAL_FACE || type == PanelType.CUBOID_HORIZONTAL_FACE) {
+            float targetZ = rectangle.zSpan();
             FaceLayout original = new FaceLayout(rectangle, layout);
-            FaceLayout fitted = fitHorizontalFace(rectangle, original, original.zSpan());
+            FaceLayout initial = original.zSpan() >= targetZ - SIZE_EPSILON ? original : null;
+            FaceLayout fitted = fitHorizontalFace(rectangle, initial, targetZ);
+            if (fitted == null) fitted = original;
             if (type == PanelType.CUBOID_HORIZONTAL_FACE) fitted = insetHorizontalCuboidFace(fitted);
             rectangle = fitted.rectangle();
             layout = fitted.rows();
@@ -220,8 +229,10 @@ final class BedrockTextGeometry {
         float widthScale = width / (PIXEL_SIZE * fittedWidth);
         // Faces match whichever pair of edges fits with uniform scaling. Trying
         // several row counts reduces the rounding gap on the remaining edges.
+        // Long lines that hit MAX_COLUMNS scale up to preserve endpoint continuity.
         float insideScale = Math.min(widthScale, heightScale);
-        float scale = line && widthScale <= heightScale * 1.25f ? widthScale : insideScale;
+        float scale = line && (columns == MAX_COLUMNS || widthScale <= heightScale * 1.25f)
+                ? widthScale : insideScale;
         return new RowLayout(rows, columns, spaces, scale, insideScale / Math.max(widthScale, heightScale));
     }
 
@@ -235,7 +246,7 @@ final class BedrockTextGeometry {
 
     private record RowLayout(int rows, int columns, int spaces, float scale, float coverage) {}
 
-    private enum PanelType { LINE, INWARD_LINE, FACE, HORIZONTAL_FACE, CUBOID_HORIZONTAL_FACE }
+    private enum PanelType { LINE, INWARD_LINE, FACE, STRIP_FACE, HORIZONTAL_FACE, CUBOID_HORIZONTAL_FACE }
 
     private enum SpaceRounding { DOWN, NEAREST, UP }
 
@@ -251,6 +262,10 @@ final class BedrockTextGeometry {
 
         float xSpan() {
             return rowsRunAlongX() ? width : height;
+        }
+
+        float zSpan() {
+            return rowsRunAlongX() ? height : width;
         }
 
         Rectangle withSpans(float x, float z) {
