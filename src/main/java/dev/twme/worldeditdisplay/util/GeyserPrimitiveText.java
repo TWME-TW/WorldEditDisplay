@@ -92,6 +92,7 @@ public final class GeyserPrimitiveText {
     /**
      * Groups all {@link #draw} and {@link #remove} calls on the current thread into
      * as few {@code DebugDrawerPacket}s as possible, flushing when the outermost batch ends.
+     * A failed flush throws from here, not from the queued calls.
      */
     public static void batch(Runnable action) {
         beginBatch();
@@ -121,7 +122,23 @@ public final class GeyserPrimitiveText {
         Dispatcher active = dispatcher;
         if (active == null) return;
         for (Map.Entry<UUID, List<BatchOp>> entry : batch.ops.entrySet()) {
-            active.send(entry.getKey(), entry.getValue());
+            try {
+                active.send(entry.getKey(), entry.getValue());
+            } catch (RuntimeException | LinkageError error) {
+                retryRemovals(active, entry.getKey(), entry.getValue(), error);
+                throw error;
+            }
+        }
+    }
+
+    // Callers forget removed IDs, so a lost removal would stay on the client.
+    private static void retryRemovals(Dispatcher active, UUID viewer, List<BatchOp> ops, Throwable cause) {
+        List<BatchOp> removals = ops.stream().filter(RemoveOp.class::isInstance).toList();
+        if (removals.isEmpty()) return;
+        try {
+            active.send(viewer, removals);
+        } catch (RuntimeException | LinkageError retryError) {
+            if (retryError != cause) cause.addSuppressed(retryError);
         }
     }
 

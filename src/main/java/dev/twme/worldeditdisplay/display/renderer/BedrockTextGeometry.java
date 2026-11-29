@@ -22,6 +22,10 @@ final class BedrockTextGeometry {
     private static final int MAX_ROW_PIXELS = 625;
     private static final int MAX_ROWS = 8;
     private static final int MAX_COLUMNS = 32;
+    // Bounds the packet size of very long lines; past this they get thicker instead.
+    private static final int MAX_LINE_SEGMENTS = 4;
+    // Sloped faces have many strips, so only poorly fitted ones get extra rows.
+    private static final float MIN_STRIP_COVERAGE = 0.95f;
     private static final int MAX_HORIZONTAL_ROWS = 48;
     private static final int MAX_HORIZONTAL_PANELS = 128;
     private static final float HORIZONTAL_X_TOLERANCE = 0.03f;
@@ -57,8 +61,16 @@ final class BedrockTextGeometry {
         Vector3f bottomLeft = new Vector3f(start);
         if (!inward) bottomLeft.fma(-thickness / 2, up);
         List<Panel> panels = new ArrayList<>();
-        appendDoubleSided(panels, bottomLeft, right, up, length, thickness,
-                inward ? PanelType.INWARD_LINE : PanelType.LINE);
+        // A text box can only be so long for its height. Split longer lines to keep their thickness.
+        float maxSegmentLength = (textWidthPixels(MAX_LINE_SPACES)
+                + (MAX_COLUMNS - 1) * columnStepPixels(MAX_LINE_SPACES, true)) * thickness / LINE_HEIGHT_PIXELS;
+        int segments = Math.max(1, Math.min(MAX_LINE_SEGMENTS,
+                (int) Math.ceil(length / maxSegmentLength)));
+        float segmentLength = length / segments;
+        for (int i = 0; i < segments; i++) {
+            appendDoubleSided(panels, new Vector3f(bottomLeft).fma(i * segmentLength, right), right, up,
+                    segmentLength, thickness, inward ? PanelType.INWARD_LINE : PanelType.LINE);
+        }
         return panels;
     }
 
@@ -129,8 +141,9 @@ final class BedrockTextGeometry {
         }
 
         RowLayout layout = fitRows(rectangle.width(), rectangle.height(), 1, line);
-        if (!line && type != PanelType.STRIP_FACE) {
+        if (!line) {
             for (int rows = 2; rows <= MAX_ROWS; rows++) {
+                if (type == PanelType.STRIP_FACE && layout.coverage() >= MIN_STRIP_COVERAGE) break;
                 RowLayout candidate = fitRows(rectangle.width(), rectangle.height(), rows, false);
                 if (candidate.coverage() > layout.coverage() + SIZE_EPSILON) layout = candidate;
             }
@@ -229,7 +242,7 @@ final class BedrockTextGeometry {
         float widthScale = width / (PIXEL_SIZE * fittedWidth);
         // Faces match whichever pair of edges fits with uniform scaling. Trying
         // several row counts reduces the rounding gap on the remaining edges.
-        // Long lines that hit MAX_COLUMNS scale up to preserve endpoint continuity.
+        // Lines beyond the segment limit scale up to preserve endpoint continuity.
         float insideScale = Math.min(widthScale, heightScale);
         float scale = line && (columns == MAX_COLUMNS || widthScale <= heightScale * 1.25f)
                 ? widthScale : insideScale;

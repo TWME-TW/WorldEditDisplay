@@ -70,6 +70,26 @@ class GeyserPrimitiveTextTest {
     }
 
     @Test
+    void failedFlushThrowsAndRetriesRemovals() {
+        List<Sent> sent = new ArrayList<>();
+        GeyserPrimitiveText.setDispatcherForTest((viewer, ops) -> {
+            sent.add(new Sent(viewer, List.copyOf(ops)));
+            if (sent.size() == 1) throw new IllegalStateException("send failed");
+        });
+
+        UUID viewer = UUID.randomUUID();
+        Primitive primitive = new Primitive(1L, 0, 0, 0, 0, 0, 0, 1f, " ");
+        assertThrows(IllegalStateException.class, () -> GeyserPrimitiveText.batch(() -> {
+            GeyserPrimitiveText.remove(viewer, 10L, 2);
+            GeyserPrimitiveText.draw(viewer, List.of(primitive), Color.RED, true);
+        }));
+
+        assertEquals(2, sent.size());
+        assertEquals(1, sent.get(1).ops().size());
+        assertInstanceOf(RemoveOp.class, sent.get(1).ops().get(0));
+    }
+
+    @Test
     void ignoresNullAndEmptyInputsSafely() {
         List<Sent> sent = new ArrayList<>();
         GeyserPrimitiveText.setDispatcherForTest((viewer, ops) -> sent.add(new Sent(viewer, List.copyOf(ops))));

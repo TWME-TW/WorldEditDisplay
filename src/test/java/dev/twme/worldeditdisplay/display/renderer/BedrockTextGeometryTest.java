@@ -203,14 +203,30 @@ class BedrockTextGeometryTest {
     }
 
     @Test
-    void longLinesBeyondMaxColumnsStillReachBothEndpoints() {
-        var gridPanels = BedrockTextGeometry.line(new Vector3f(0, 0, 0), new Vector3f(100, 0, 0), 0.02f);
-        assertEquals(64, gridPanels.size());
-        assertContinuousLine(gridPanels, 100);
+    void longLinesAreSplitToKeepTheirThickness() {
+        assertSplitLine(100, 0.02f);
+        assertSplitLine(250, 0.06f);
+    }
 
-        var edgePanels = BedrockTextGeometry.line(new Vector3f(0, 0, 0), new Vector3f(250, 0, 0), 0.06f);
-        assertEquals(64, edgePanels.size());
-        assertContinuousLine(edgePanels, 250);
+    @Test
+    void linesBeyondTheSegmentLimitStayBoundedAndReachBothEndpoints() {
+        var panels = BedrockTextGeometry.line(new Vector3f(0, 0, 0), new Vector3f(1000, 0, 0), 0.02f);
+
+        assertEquals(4 * 64, panels.size());
+        Bounds covered = coveredBounds(panels);
+        assertEquals(0, covered.min().x, 0.001);
+        assertEquals(1000, covered.max().x, 0.001);
+    }
+
+    @Test
+    void slopedFaceStripsAreWellCovered() {
+        var panels = BedrockTextGeometry.face(
+                new Vector3f(0, 0, 0), new Vector3f(4, 0, 0), new Vector3f(1.2f, 10, 0), true);
+
+        // Narrow strips need more than one row to fill their share of the 20 block area.
+        double area = 0;
+        for (var panel : panels) area += estimatedWidth(panel) * estimatedHeight(panel);
+        assertTrue(area / 2 >= 0.95 * 20, "covered area: " + area / 2);
     }
 
     @Test
@@ -248,6 +264,21 @@ class BedrockTextGeometryTest {
     void lineNormalizesNullStrokeToAuto() {
         var line = new RegionRenderer.Line(new Vector3f(0, 0, 0), new Vector3f(1, 0, 0), null);
         assertEquals(Stroke.AUTO, line.stroke());
+    }
+
+    private static void assertSplitLine(float length, float thickness) {
+        var panels = BedrockTextGeometry.line(new Vector3f(0, 0, 0), new Vector3f(length, 0, 0), thickness);
+
+        for (var panel : panels) assertEquals(thickness, estimatedHeight(panel), thickness * 0.02);
+        Bounds covered = coveredBounds(panels);
+        assertEquals(0, covered.min().x, 0.001);
+        assertEquals(length, covered.max().x, 0.001);
+        // Every point along the line is inside at least one box.
+        for (float x = 0.01f; x < length; x += 0.05f) {
+            float point = x;
+            assertTrue(panels.stream().anyMatch(panel ->
+                    Math.abs(panel.position().x - point) <= estimatedWidth(panel) / 2 + 0.001f), "gap at " + x);
+        }
     }
 
     private static void assertContinuousLine(List<BedrockTextGeometry.Panel> panels, float length) {

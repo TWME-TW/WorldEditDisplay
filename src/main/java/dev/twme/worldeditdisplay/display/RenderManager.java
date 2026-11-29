@@ -565,6 +565,9 @@ public class RenderManager {
             // Do NOT clear dirty here – the sharer's own updateRender handles that
         } catch (Exception e) {
             plugin.getLogger().log(Level.SEVERE, "shared render fail for viewer " + viewer.getName(), e);
+            // What reached the client is unknown; start over on the next update.
+            renderer.clear();
+            viewerSharedRenderers.remove(sharerId);
         }
     }
 
@@ -975,6 +978,8 @@ public class RenderManager {
             mainSelection.clearDirty();
         } catch (Exception e) {
             plugin.getLogger().log(Level.SEVERE, "main render fail: " + player.getName(), e);
+            currentRenderer.clear();
+            mainRenderers.remove(playerId);
         }
     }
 
@@ -1021,6 +1026,8 @@ public class RenderManager {
                 region.clearDirty();
             } catch (Exception e) {
                 plugin.getLogger().log(Level.SEVERE, "multi render fail: " + player.getName(), e);
+                renderer.clear();
+                playerMultiRenderers.remove(regionId);
             }
         }
     }

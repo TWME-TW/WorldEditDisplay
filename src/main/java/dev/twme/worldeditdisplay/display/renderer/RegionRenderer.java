@@ -118,10 +118,15 @@ public abstract class RegionRenderer<T extends Region> {
                 }
             }
         };
-        if (bedrockViewer) {
-            GeyserPrimitiveText.batch(removeAll);
-        } else {
-            removeAll.run();
+        // A failed Bedrock flush must not leave this renderer holding removed shapes.
+        try {
+            if (bedrockViewer) {
+                GeyserPrimitiveText.batch(removeAll);
+            } else {
+                removeAll.run();
+            }
+        } catch (RuntimeException | LinkageError e) {
+            plugin.getLogger().log(Level.WARNING, "Failed to remove shapes", e);
         }
         shapes.clear();
         retainedLineShapes.clear();
@@ -129,7 +134,11 @@ public abstract class RegionRenderer<T extends Region> {
         retainedLinePass = null;
         if (bedrockBatchOpen) {
             bedrockBatchOpen = false;
-            GeyserPrimitiveText.endBatch();
+            try {
+                GeyserPrimitiveText.endBatch();
+            } catch (RuntimeException | LinkageError e) {
+                plugin.getLogger().log(Level.WARNING, "Failed to remove shapes", e);
+            }
         }
         currentRetainedLineStats = RetainedLineStats.empty();
         lastRetainedLineStats = RetainedLineStats.empty();
