@@ -12,6 +12,7 @@ import org.geysermc.geyser.api.GeyserApi;
 
 /**
  * Detects Bedrock clients through a local Geyser instance or Floodgate on the backend.
+ * Floodgate covers players who joined through Geyser on a proxy or a standalone Geyser.
  */
 public final class BedrockPlayers {
     private static final Logger LOGGER = Logger.getLogger(BedrockPlayers.class.getName());
@@ -27,12 +28,29 @@ public final class BedrockPlayers {
                 || (plugins.isPluginEnabled("floodgate") && Floodgate.isBedrockPlayer(playerId));
     }
 
-    public static boolean supportsPrimitiveText(UUID playerId) {
-        if (playerId == null) return false;
+    /**
+     * Picks how primitive text reaches this player. A session on the local Geyser uses its
+     * connection directly. Players detected only by Floodgate joined through Geyser elsewhere
+     * (a proxy or standalone), which can only be reached with entities it translates.
+     *
+     * @param proxyTextDisplay whether to send TextDisplay entities to players behind a remote Geyser
+     */
+    public static BedrockTransport transport(UUID playerId, boolean proxyTextDisplay) {
+        if (playerId == null) return BedrockTransport.NONE;
         PluginManager plugins = Bukkit.getPluginManager();
-        if (plugins == null) return false;
+        if (plugins == null) return BedrockTransport.NONE;
         Plugin geyser = plugins.getPlugin("Geyser-Spigot");
-        if (geyser == null || !geyser.isEnabled() || !Geyser.isBedrockPlayer(playerId)) return false;
+        if (geyser != null && geyser.isEnabled() && Geyser.isBedrockPlayer(playerId)) {
+            // An older local Geyser draws neither our packets nor translated TextDisplays as primitives.
+            return supportsPrimitiveText(geyser) ? BedrockTransport.LOCAL_GEYSER : BedrockTransport.NONE;
+        }
+        if (plugins.isPluginEnabled("floodgate") && Floodgate.isBedrockPlayer(playerId)) {
+            return proxyTextDisplay ? BedrockTransport.TEXT_DISPLAY : BedrockTransport.NONE;
+        }
+        return BedrockTransport.NONE;
+    }
+
+    private static boolean supportsPrimitiveText(Plugin geyser) {
         // The Geyser API version is shared by builds with and without primitive text.
         try {
             Class.forName("org.geysermc.geyser.entity.type.TextDisplayEntity", false,

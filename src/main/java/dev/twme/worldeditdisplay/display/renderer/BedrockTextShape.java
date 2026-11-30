@@ -112,20 +112,25 @@ final class BedrockTextShape implements Shape {
         if (recipients.isEmpty() || panels.isEmpty()) return;
         List<Primitive> primitives = new ArrayList<>(panels.size());
         for (int i = 0; i < panels.size(); i++) {
-            var panel = panels.get(i);
-            // Match Geyser's single-row font scale, anchor and rotation in world space.
-            Matrix3f transform = new Matrix3f().rotation(panel.rotation()).rotate(new Quaternionf(0, 1, 0, 0));
-            Vector3f rotation = bedrockRotation(transform);
-            float anchor = TEXT_ANCHOR_FROM_BOTTOM * panel.scale();
-            var position = panel.position();
-            primitives.add(new Primitive(firstId + i,
-                    (float) (position.x + transform.m10() * anchor + offsetX),
-                    (float) (position.y + transform.m11() * anchor + offsetY),
-                    (float) (position.z + transform.m12() * anchor + offsetZ),
-                    rotation.x, rotation.y, rotation.z,
-                    panel.scale() * FONT_SCALE, panel.text()));
+            primitives.add(primitive(panels.get(i), firstId + i, offsetX, offsetY, offsetZ));
         }
         for (UUID viewer : recipients) GeyserPrimitiveText.draw(viewer, primitives, color, seeThrough);
+    }
+
+    /** The primitive text Geyser would draw for this panel as a single-row TextDisplay. */
+    static Primitive primitive(BedrockTextGeometry.Panel panel, long id,
+                               double offsetX, double offsetY, double offsetZ) {
+        // Match Geyser's single-row font scale, anchor and rotation in world space.
+        Matrix3f transform = new Matrix3f().rotation(panel.rotation()).rotate(new Quaternionf(0, 1, 0, 0));
+        Vector3f rotation = bedrockRotation(transform);
+        float anchor = TEXT_ANCHOR_FROM_BOTTOM * panel.scale();
+        var position = panel.position();
+        return new Primitive(id,
+                (float) (position.x + transform.m10() * anchor + offsetX),
+                (float) (position.y + transform.m11() * anchor + offsetY),
+                (float) (position.z + transform.m12() * anchor + offsetZ),
+                rotation.x, rotation.y, rotation.z,
+                panel.scale() * FONT_SCALE, panel.text());
     }
 
     static Vector3f bedrockRotation(Matrix3f transform) {

@@ -103,7 +103,7 @@ Bedrock players can see continuous outlines, grids, point markers and optional t
 
 Enable fills with the same settings as on Java, for example `/wedisplay set cuboid fill_enabled true`. Triangular and skewed faces are approximated with strips because Bedrock primitive text supports rotation and uniform scaling.
 
-If Geyser runs on a proxy, install Floodgate on the backend and enable player data forwarding. WorldEditDisplay uses particle outlines and point markers for those players. See the [Floodgate setup guide](https://geysermc.org/wiki/floodgate/setup/).
+If Geyser runs on a proxy (Velocity, BungeeCord) or standalone, install Floodgate on the backend and enable player data forwarding so WorldEditDisplay can recognise Bedrock players. See the [Floodgate setup guide](https://geysermc.org/wiki/floodgate/setup/). WorldEditDisplay then sends those players TextDisplay entities that Geyser 2.12.1 build 1311 or newer draws as the same outlines, grids and fills. Nothing needs to be installed on the proxy. If the proxy runs an older Geyser build, set `bedrock.proxy_renderer` to `particle` in `config.yml` to use particle outlines and point markers instead.
 
 ### Commands
 
@@ -442,7 +442,7 @@ WorldEditDisplay 是一個 Minecraft 伺服器端插件，為 WorldEdit 增加�
 
 填充面與 Java 版使用相同設定，例如 `/wedisplay set cuboid fill_enabled true`。三角形和非矩形的平行四邊形填充面以條帶近似呈現。
 
-如果 Geyser 安裝在代理伺服器上，請在後端安裝 Floodgate 並啟用玩家資料轉發。WorldEditDisplay 會為這些玩家使用粒子顯示輪廓與選點。請參閱 [Floodgate 安裝指南](https://geysermc.org/wiki/floodgate/setup/)。
+如果 Geyser 安裝在代理伺服器（Velocity、BungeeCord）上或以獨立模式執行，請在後端安裝 Floodgate 並啟用玩家資料轉發，讓 WorldEditDisplay 能辨識基岩版玩家。請參閱 [Floodgate 安裝指南](https://geysermc.org/wiki/floodgate/setup/)。WorldEditDisplay 會對這些玩家送出 TextDisplay 實體，由 Geyser 2.12.1 build 1311 以上版本轉成相同的輪廓、網格與填充面，代理伺服器上不需另外安裝任何東西。若代理伺服器上的 Geyser 版本較舊，請在 `config.yml` 將 `bedrock.proxy_renderer` 設為 `particle`，改用粒子顯示輪廓與選點。
 
 ### 指令
 

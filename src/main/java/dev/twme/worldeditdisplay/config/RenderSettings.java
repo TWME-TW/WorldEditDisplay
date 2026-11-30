@@ -131,6 +131,9 @@ public class RenderSettings {
     private Color particlePoint1Color;
     private Color particlePoint2Color;
 
+    // === Bedrock 設定 ===
+    private boolean bedrockProxyTextDisplay;
+
     // === bStats 設定 ===
     private boolean bStatsEnabled;
 
@@ -242,6 +245,9 @@ public class RenderSettings {
         particlePoint1Color = ColorUtil.parseHexColor("#33CC33CC");
         particlePoint2Color = ColorUtil.parseHexColor("#3333CCCC");
 
+        // Bedrock defaults
+        bedrockProxyTextDisplay = true;
+
         // bStats defaults
         bStatsEnabled = true;
 
@@ -317,6 +323,7 @@ public class RenderSettings {
             loadPolygonSettings(config.getConfigurationSection("renderer.polygon"));
             loadPolyhedronSettings(config.getConfigurationSection("renderer.polyhedron"));
             loadParticleFallbackSettings(config.getConfigurationSection("particle_fallback"));
+            loadBedrockSettings(config.getConfigurationSection("bedrock"));
             loadBStatsSettings(config);
             loadViewAllSettings(config);
             loadClientCuiSettings(config);
@@ -487,6 +494,23 @@ public class RenderSettings {
         particlePoint1Color = getColor(section, "point1_color", particlePoint1Color);
         particlePoint2Color = getColor(section, "point2_color", particlePoint2Color);
     }
+
+    private void loadBedrockSettings(ConfigurationSection section) {
+        if (section == null) return;
+        String renderer = section.getString("proxy_renderer", bedrockProxyTextDisplay ? "text_display" : "particle");
+        switch (renderer.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "text_display" -> bedrockProxyTextDisplay = true;
+            case "particle" -> bedrockProxyTextDisplay = false;
+            default -> plugin.getLogger().warning("Unknown bedrock.proxy_renderer '" + renderer
+                    + "'; expected text_display or particle");
+        }
+    }
+
+    /**
+     * Whether Bedrock players behind a Geyser proxy or standalone Geyser get TextDisplay entities
+     * that Geyser draws as primitive text, instead of particles.
+     */
+    public boolean isBedrockProxyTextDisplay() { return bedrockProxyTextDisplay; }
 
     // ─── Particle fallback getters ──────────────────────────────────────────
 

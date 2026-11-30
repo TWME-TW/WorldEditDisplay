@@ -14,6 +14,7 @@ import dev.twme.worldeditdisplay.WorldEditDisplay;
 import dev.twme.worldeditdisplay.event.CUIEventDispatcher;
 import dev.twme.worldeditdisplay.region.Region;
 import dev.twme.worldeditdisplay.region.RegionType;
+import dev.twme.worldeditdisplay.util.BedrockTransport;
 import io.github.retrooper.packetevents.util.folia.FoliaScheduler;
 import io.github.retrooper.packetevents.util.folia.TaskWrapper;
 
@@ -46,7 +47,7 @@ public class PlayerData {
     private boolean renderingEnabled = false; // default off; will enable on login if player has permission
     private boolean debugEnabled = false;
     private volatile boolean bedrockPlayer = false;
-    private volatile boolean bedrockPrimitiveText;
+    private volatile BedrockTransport bedrockTransport = BedrockTransport.NONE;
     private boolean particleFallback = false; // true if player's client is < 1.19.4 (TextDisplay unsupported)
     private RenderMode renderMode = RenderMode.AUTO; // user preference, defaults to AUTO
 
@@ -181,11 +182,16 @@ public class PlayerData {
     }
 
     public boolean isBedrockPrimitiveText() {
-        return bedrockPlayer && bedrockPrimitiveText;
+        return getBedrockTransport() != BedrockTransport.NONE;
     }
 
-    public void setBedrockPrimitiveText(boolean bedrockPrimitiveText) {
-        this.bedrockPrimitiveText = bedrockPrimitiveText;
+    /** How this player receives Bedrock primitive text; {@link BedrockTransport#NONE} for particles. */
+    public BedrockTransport getBedrockTransport() {
+        return bedrockPlayer ? bedrockTransport : BedrockTransport.NONE;
+    }
+
+    public void setBedrockTransport(BedrockTransport transport) {
+        this.bedrockTransport = transport != null ? transport : BedrockTransport.NONE;
     }
 
     /**
@@ -198,10 +204,10 @@ public class PlayerData {
      *   <li>{@link RenderMode#AUTO} — returns the auto-detected value</li>
      * </ul>
      * <p>
-     * Bedrock needs direct access to a compatible Geyser connection for primitive rendering.
+     * Bedrock players without a primitive text transport always use particles.
      */
     public boolean isParticleFallback() {
-        if (bedrockPlayer && !bedrockPrimitiveText) return true;
+        if (bedrockPlayer && bedrockTransport == BedrockTransport.NONE) return true;
         return switch (renderMode) {
             case TEXT_DISPLAY -> false;
             case PARTICLE -> true;
