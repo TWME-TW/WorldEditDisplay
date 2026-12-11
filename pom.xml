@@ -6,7 +6,7 @@
 
   <groupId>dev.twme</groupId>
   <artifactId>WorldEditDisplay</artifactId>
-  <version>2.9.0</version>
+  <version>2.10.0</version>
   <packaging>jar</packaging>
 
   <name>WorldEditDisplay</name>
@@ -15,7 +15,7 @@
     <java.version>17</java.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <platform>paper</platform>
-    <!-- Adventure shipped by Paper 26.3 (adventure-bom) for the Paper profile. -->
+    <!-- Adventure shipped by Paper 26.4 (adventure-bom) for the Paper profile. -->
     <adventure.paper.version>5.2.0</adventure.paper.version>
     <!-- Adventure shipped by PacketEvents for the Spigot profile. -->
     <adventure.spigot.version>4.26.1</adventure.spigot.version>
@@ -139,7 +139,7 @@
     <dependency>
       <groupId>com.github.retrooper</groupId>
       <artifactId>packetevents-spigot</artifactId>
-      <version>2.14.0</version>
+      <version>2.15.0</version>
       <scope>provided</scope>
     </dependency>
     <dependency>
@@ -197,11 +197,11 @@
         <dependency>
           <groupId>io.papermc.paper</groupId>
           <artifactId>paper-api</artifactId>
-          <version>26.3.build.41-alpha</version>
+          <version>26.4.build.61-alpha</version>
           <scope>provided</scope>
         </dependency>
         <!--
-          Paper 26.3 ships Adventure 5.2.0. PacketEvents is compiled against Adventure 4.26.1
+          Paper 26.4 ships Adventure 5.2.0. PacketEvents is compiled against Adventure 4.26.1
           and is listed before paper-api, so without these pins Maven resolves the older
           4.26.1 API onto the compile classpath and Paper-only types (for example
           net.kyori.adventure.text.object.ObjectContentsLike) cannot be read.
@@ -245,7 +245,7 @@
         <dependency>
           <groupId>org.spigotmc</groupId>
           <artifactId>spigot-api</artifactId>
-          <version>26.3-R0.1-SNAPSHOT</version>
+          <version>26.4-R0.1-SNAPSHOT</version>
           <scope>provided</scope>
         </dependency>
         <!-- Spigot's plugin classloader does NOT expose adventure-api to plugins;
