@@ -2,7 +2,7 @@
 
 <div align="center">
 
-[![Minecraft Version](https://img.shields.io/badge/Minecraft-26.3-brightgreen.svg)](https://www.minecraft.net/)
+[![Minecraft Version](https://img.shields.io/badge/Minecraft-26.4-brightgreen.svg)](https://www.minecraft.net/)
 [![Java Version](https://img.shields.io/badge/Java-17%2B-orange.svg)](https://www.oracle.com/java/)
 [![License](https://img.shields.io/badge/License-Apache2.0-blue.svg)](LICENSE)
 
@@ -27,6 +27,8 @@ Version 2.8.0 moves regions that only shifted (such as a clipboard preview follo
 Version 2.8.1 keeps server rendering for players who have the WorldEdit client mod but not WorldEditCUI (only the WorldEditCUI handshake counts as detection now), and respawns a player's own selections and multi-regions after changing world.
 
 Version 2.9.0 adds the `+wed|outline` multi-region hint: an ellipsoid is drawn as its three great circles and a cylinder as its end circles and four sides, so previews that follow the crosshair, such as the [BrushCUI](https://github.com/twme-ai/BrushCUI) brush preview, use about a quarter of the entities.
+
+Version 2.10.0 adds Minecraft 26.4 support (PacketEvents 2.15.0 or newer is required on 26.4 servers) and renders selections for Bedrock players through Geyser: continuous outlines, grids, point markers and optional faces when Geyser-Spigot runs on the same server, with particle outlines as a fallback.
 
 ### Features
 
@@ -83,10 +85,10 @@ Players can customize their own rendering preferences:
 
 ### Requirements
 
-- Paper 1.19.4 ~ 26.3; Folia / Spigot 1.20 ~ 26.3
+- Paper 1.19.4 ~ 26.4; Folia / Spigot 1.20 ~ 26.4
 - Java 17 or higher (subject to the Minecraft server version's own Java requirement; Minecraft 26.x requires Java 25)
 - Required plugins:
-  - [PacketEvents](https://github.com/retrooper/packetevents) 2.14.0+
+  - [PacketEvents](https://github.com/retrooper/packetevents) 2.14.0+ (2.15.0+ for Minecraft 26.4)
 
 ### Installation
 
@@ -314,15 +316,15 @@ mvn clean package
 
 The compiled jar will be in `target/WorldEditDisplay-version-platform.jar`
 
-Building against the Paper 26.3 API requires JDK 25. The artifact still targets Java 17 bytecode, so every server version listed under [Requirements](#requirements) keeps working.
+Building against the Paper 26.4 API requires JDK 25. The artifact still targets Java 17 bytecode, so every server version listed under [Requirements](#requirements) keeps working.
 
-Run the Paper 1.21.11, PacketEvents 2.14.0, and Mineflayer CUI rendering test with:
+Run the Paper 1.21.11, PacketEvents 2.15.0, and Mineflayer CUI rendering test with:
 
 ```bash
 ./integration/mineflayer/run-e2e.sh
 ```
 
-Mineflayer cannot log in to Minecraft 26.x yet, so the black-box test pins a Paper 1.21.11 server and exercises the same plugin jar that targets 26.3.
+Mineflayer cannot log in to Minecraft 26.x yet, so the black-box test pins a Paper 1.21.11 server and exercises the same plugin jar that targets 26.4.
 
 **Project Structure**
 ```
@@ -422,10 +424,10 @@ WorldEditDisplay 是一個 Minecraft 伺服器端插件，為 WorldEdit 增加�
 
 ### 需求
 
-- Paper 1.19.4 ~ 26.3；Folia / Spigot 1.20 ~ 26.3
+- Paper 1.19.4 ~ 26.4；Folia / Spigot 1.20 ~ 26.4
 - Java 17 或更高版本（仍須符合 Minecraft 伺服器版本本身的 Java 需求；Minecraft 26.x 需要 Java 25）
 - 必要插件：
-  - [PacketEvents](https://github.com/retrooper/packetevents) 2.14.0+
+  - [PacketEvents](https://github.com/retrooper/packetevents) 2.14.0+（Minecraft 26.4 需 2.15.0+）
 
 ### 安裝
 
@@ -653,7 +655,7 @@ mvn clean package
 
 編譯後的 jar 檔會在 `target/WorldEditDisplay-version-platform.jar`
 
-以 Paper 26.3 API 建置需要 JDK 25；產物仍以 Java 17 bytecode 為目標，因此 [需求](#需求) 中列出的所有伺服器版本都能繼續運作。
+以 Paper 26.4 API 建置需要 JDK 25；產物仍以 Java 17 bytecode 為目標，因此 [需求](#需求) 中列出的所有伺服器版本都能繼續運作。
 
 **專案結構**
 ```
