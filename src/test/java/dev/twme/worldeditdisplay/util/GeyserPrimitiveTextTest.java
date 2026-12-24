@@ -103,19 +103,24 @@ class GeyserPrimitiveTextTest {
 
         assertTrue(sent.isEmpty());
         assertFalse(BedrockPlayers.isBedrockPlayer(null));
-        assertFalse(BedrockPlayers.supportsPrimitiveText(null));
+        assertEquals(BedrockTransport.NONE, BedrockPlayers.transport(null, true));
     }
 
     @Test
-    void playerDataBedrockPrimitiveTextRequiresBothFlags() {
+    void playerDataBedrockPrimitiveTextRequiresBedrockPlayerAndTransport() {
         PlayerData data = new PlayerData(null);
         assertFalse(data.isBedrockPrimitiveText());
-        data.setBedrockPrimitiveText(true);
+        data.setBedrockTransport(BedrockTransport.LOCAL_GEYSER);
         assertFalse(data.isBedrockPrimitiveText());
+        assertEquals(BedrockTransport.NONE, data.getBedrockTransport());
         data.setBedrockPlayer(true);
         assertTrue(data.isBedrockPrimitiveText());
         assertFalse(data.isParticleFallback());
-        data.setBedrockPrimitiveText(false);
+        data.setBedrockTransport(BedrockTransport.TEXT_DISPLAY);
+        assertEquals(BedrockTransport.TEXT_DISPLAY, data.getBedrockTransport());
+        assertTrue(data.isBedrockPrimitiveText());
+        assertFalse(data.isParticleFallback());
+        data.setBedrockTransport(null);
         assertFalse(data.isBedrockPrimitiveText());
         assertTrue(data.isParticleFallback());
     }

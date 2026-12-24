@@ -43,7 +43,8 @@ public class PlayerJoinListener implements Listener {
 
         playerData.setBedrockPlayer(BedrockPlayers.isBedrockPlayer(player.getUniqueId()));
         if (playerData.isBedrockPlayer()) {
-            playerData.setBedrockPrimitiveText(BedrockPlayers.supportsPrimitiveText(player.getUniqueId()));
+            playerData.setBedrockTransport(BedrockPlayers.transport(player.getUniqueId(),
+                    plugin.getRenderSettings().isBedrockProxyTextDisplay()));
         }
 
         // Detect client version: < 1.19.4 players use particle fallback (no TextDisplay support)

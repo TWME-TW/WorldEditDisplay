@@ -25,6 +25,7 @@ import dev.twme.worldeditdisplay.config.PlayerRenderSettings;
 import dev.twme.worldeditdisplay.display.renderer.BedrockTextGeometry.Stroke;
 import dev.twme.worldeditdisplay.player.PlayerData;
 import dev.twme.worldeditdisplay.region.Region;
+import dev.twme.worldeditdisplay.util.BedrockTransport;
 import dev.twme.worldeditdisplay.util.GeyserPrimitiveText;
 
 /**
@@ -43,7 +44,11 @@ public abstract class RegionRenderer<T extends Region> {
     protected final Player player;
     protected final UUID playerUUID;
     protected final PlayerRenderSettings settings;
+    private final BedrockTransport bedrockTransport;
+    /** Whether this viewer gets Bedrock primitive text panels instead of Java TextDisplay shapes. */
     private final boolean bedrockViewer;
+    /** Whether the panels go through the local Geyser, whose packets are grouped into batches. */
+    private final boolean localGeyser;
     private boolean bedrockBatchOpen;
     // pool of shapes
     protected final List<Shape> shapes;
@@ -83,7 +88,9 @@ public abstract class RegionRenderer<T extends Region> {
         this.player = player;
         this.playerUUID = player.getUniqueId();
         this.settings = settings;
-        this.bedrockViewer = PlayerData.getPlayerData(player).isBedrockPrimitiveText();
+        this.bedrockTransport = PlayerData.getPlayerData(player).getBedrockTransport();
+        this.bedrockViewer = bedrockTransport != BedrockTransport.NONE;
+        this.localGeyser = bedrockTransport == BedrockTransport.LOCAL_GEYSER;
         this.shapes = new ArrayList<>();
         this.retainedLineShapes = new HashMap<>();
         this.retainedLineShapeSet = new HashSet<>();
@@ -120,7 +127,7 @@ public abstract class RegionRenderer<T extends Region> {
         };
         // A failed Bedrock flush must not leave this renderer holding removed shapes.
         try {
-            if (bedrockViewer) {
+            if (localGeyser) {
                 GeyserPrimitiveText.batch(removeAll);
             } else {
                 removeAll.run();
@@ -146,7 +153,7 @@ public abstract class RegionRenderer<T extends Region> {
     }
 
     protected void beginRetainedLineRender() {
-        if (bedrockViewer && !bedrockBatchOpen) {
+        if (localGeyser && !bedrockBatchOpen) {
             GeyserPrimitiveText.beginBatch();
             bedrockBatchOpen = true;
         }
@@ -229,7 +236,7 @@ public abstract class RegionRenderer<T extends Region> {
                 moved.put(next.get(index), shape);
             }
         };
-        if (bedrockViewer) {
+        if (localGeyser) {
             GeyserPrimitiveText.batch(moveAll);
         } else {
             // One bundle for the whole move, so the client sees every line in its new place at once.
@@ -560,7 +567,10 @@ public abstract class RegionRenderer<T extends Region> {
     }
 
     private Shape spawnBedrockShape(List<BedrockTextGeometry.Panel> panels, Color color, boolean seeThrough) {
-        Shape shape = new BedrockTextShape(panels, color == null ? Color.WHITE : color, seeThrough);
+        Color panelColor = color == null ? Color.WHITE : color;
+        Shape shape = bedrockTransport == BedrockTransport.TEXT_DISPLAY
+                ? new BedrockTextDisplayShape(plugin.getPacketShapeFactory(), getOrigin(), panels, panelColor, seeThrough)
+                : new BedrockTextShape(panels, panelColor, seeThrough);
         shape.addViewer(playerUUID);
         shape.spawn();
         return shape;

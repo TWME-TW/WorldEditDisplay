@@ -10,6 +10,7 @@ import java.util.logging.Level;
 
 import dev.twme.worldeditdisplay.WorldEditDisplay;
 import dev.twme.worldeditdisplay.player.PlayerData;
+import dev.twme.worldeditdisplay.util.BedrockPlayers;
 import dev.twme.worldeditdisplay.util.CuiProtocolUtil;
 import dev.twme.worldeditdisplay.util.MessageUtil;
 import io.github.retrooper.packetevents.util.folia.FoliaScheduler;
@@ -41,6 +42,12 @@ public class ReloadCommand implements CommandExecutor {
             for (Player player : plugin.getServer().getOnlinePlayers()) {
                 FoliaScheduler.getEntityScheduler().execute(player, plugin, () -> {
                     if (!player.isOnline()) return;
+                    PlayerData data = PlayerData.getPlayerData(player);
+                    if (data != null && data.isBedrockPlayer()) {
+                        // bedrock.proxy_renderer may have changed
+                        data.setBedrockTransport(BedrockPlayers.transport(player.getUniqueId(),
+                                plugin.getRenderSettings().isBedrockProxyTextDisplay()));
+                    }
                     plugin.getRenderManager().refreshPlayerRenderer(player);
                     if (resendSelections) CuiProtocolUtil.requestSelectionRefresh(player);
                 }, null, 1L);

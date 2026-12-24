@@ -216,6 +216,14 @@ renderer:
     vertex_size: 1.0                    # Vertex marker size
     vertex_thickness: 0.06              # Vertex marker cube thickness
 
+# Bedrock players who join through Geyser on a proxy (Velocity, BungeeCord) or a standalone Geyser.
+# This server needs Floodgate to recognise them. A Geyser-Spigot on this server is used directly.
+bedrock:
+  # text_display: send TextDisplay entities that Geyser 2.12.1 build 1311 or newer draws as
+  #               Bedrock outlines, grids and fills, matching Geyser-Spigot on this server.
+  # particle:     draw particle outlines and point markers. Use this with older Geyser builds.
+  proxy_renderer: text_display
+
 # Particle Fallback Settings (for Bedrock and Java clients older than 1.19.4)
 particle_fallback:
   # Whether to enable particle fallback
