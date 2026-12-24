@@ -261,6 +261,24 @@ function waitForCuiPayload(bot, expected) {
   })
 }
 
+function collectCuiPayloads(bot) {
+  const payloads = []
+  const listener = packet => {
+    if (packet.channel === 'worldedit:cui') payloads.push(packet.data.toString('utf8'))
+  }
+  bot._client.on('custom_payload', listener)
+  return {
+    payloads,
+    stop: () => bot._client.removeListener('custom_payload', listener)
+  }
+}
+
+function textDisplayIds(bot) {
+  return Object.values(bot.entities)
+    .filter(entity => entity.name === 'text_display')
+    .map(entity => entity.id)
+}
+
 async function readCuiState(bot, settled = false) {
   const stateMessage = waitForMessage(bot, 'WED_CUI_STATE:')
   bot.chat(`/wedtest cui-state${settled ? ' settled' : ''}`)
@@ -439,8 +457,26 @@ try {
 
   // The share relationship remains active, so a later selection must become visible again.
   const reselectedSharedLabelPromise = waitForTextDisplayText(viewer, 'WEDSharer')
+  const reselectedMessage = waitForMessage(sharer, 'WED_READY:')
   sharer.chat('/wedtest')
   await reselectedSharedLabelPromise
+  await reselectedMessage
+
+  // WorldEdit sends the whole selection again for //shift. Lines must be moved, not respawned.
+  const idsBeforeShift = textDisplayIds(sharer)
+  const shiftedPass = waitForMessage(sharer, 'Last line pass reused/moved/spawned/removed:')
+  const corner = [bounds.x + 1, bounds.y, bounds.z]
+  const oppositeCorner = corner.map(value => value + bounds.size - 1)
+  sharer.chat(`/wedtest send s|cuboid p|0|${corner.join('|')}|1 p|1|${oppositeCorner.join('|')}|1`)
+  const shiftedCounts = (await shiftedPass).match(/(\d+)\D+(\d+)\D+(\d+)\D+(\d+)\D*$/)?.slice(1).map(Number)
+  if (!shiftedCounts || shiftedCounts[1] !== retainedLineCount || shiftedCounts[2] !== 0 || shiftedCounts[3] !== 0) {
+    throw new Error(`Shifting the selection did not move all ${retainedLineCount} lines: ${JSON.stringify(shiftedCounts)}`)
+  }
+  const keptIds = new Set(textDisplayIds(sharer))
+  const keptAfterShift = idsBeforeShift.filter(id => keptIds.has(id)).length
+  if (keptAfterShift < retainedLineEntityCount) {
+    throw new Error(`Shifting the selection respawned entities: kept ${keptAfterShift} of ${idsBeforeShift.length}`)
+  }
 
   const regularClientCuiState = await readCuiState(sharer)
   if (regularClientCuiState.cuiEnabled) {
@@ -518,9 +554,15 @@ try {
 
   const overrideEnabledMessage = waitForMessage(overrideClient, 'selection rendering enabled')
   const overrideTextDisplay = waitForTextDisplay(overrideClient)
+  const takeover = collectCuiPayloads(overrideClient)
   overrideClient.chat('/wedisplay toggle')
   await overrideEnabledMessage
   await overrideTextDisplay
+  takeover.stop()
+  // The client mod keeps its regions until it is told to drop them (#72).
+  if (takeover.payloads.join() !== 's|clear,+s|clear') {
+    throw new Error(`Taking over from the client mod must clear its regions and send nothing else: ${JSON.stringify(takeover.payloads)}`)
+  }
 
   const forcedRendererState = await readCuiState(overrideClient)
   if (!forcedRendererState.cuiEnabled
@@ -572,6 +614,22 @@ try {
     throw new Error(`Manual WED override did not release back to native CUI: ${JSON.stringify(releasedRendererState)}`)
   }
 
+  // New CUI messages while earlier ones are being rendered must not leave entities behind.
+  const churnClient = await createAndSpawnBot('WEDChurn')
+  bots.push(churnClient)
+  churnClient.once('error', fatal)
+  churnClient.once('kicked', reason => fatal(new Error(`WEDChurn was kicked: ${reason}`)))
+  const churnDone = waitForMessage(churnClient, 'WED_CHURN_DONE')
+  const churnRendered = waitForTextDisplay(churnClient)
+  churnClient.chat('/wedtest churn 200')
+  await churnRendered
+  await churnDone
+  await new Promise(resolve => setTimeout(resolve, 1_000))
+  const leftAfterChurn = textDisplayIds(churnClient).length
+  if (leftAfterChurn !== 0) {
+    throw new Error(`${leftAfterChurn} Text Display entities were left behind after rapid selection updates`)
+  }
+
   console.log(JSON.stringify({
     managerInitialized: true,
     rendererEntities: entityCount,
@@ -586,6 +644,10 @@ try {
     sharedLabelText: 'WEDSharer',
     deselectedSharedEntitiesCleared: true,
     sharedSelectionRenderedAgain: true,
+    shiftedLinesMoved: shiftedCounts[1],
+    entitiesKeptAfterShift: keptAfterShift,
+    takeoverClearedClientMod: true,
+    leftAfterChurn,
     regularClientCuiDetected: regularClientCuiState.cuiEnabled,
     registeredOnlyCuiDetected: registeredOnlyCuiState.cuiEnabled,
     nativeCuiDetected: nativeCuiState.cuiEnabled,
@@ -603,6 +665,7 @@ try {
   viewer.quit('e2e complete')
   cuiClient.quit('e2e complete')
   reconnectedClient.quit('e2e complete')
+  churnClient.quit('e2e complete')
 } catch (error) {
   fatal(error)
 }

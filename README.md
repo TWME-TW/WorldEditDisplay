@@ -66,10 +66,12 @@ Players can customize their own rendering preferences:
 - Invite, accept, revoke, and unwatch shares via `/wedisplay share`
 - Each shared selection is displayed in a unique auto-generated color
 - Share relationships persist across server restarts
+- Viewers keep seeing a shared selection when its owner uses WorldEditCUI or turned off rendering for themselves; use `/wedisplay share revoke` to stop sharing
 
 **View All Mode** *(op-only by default)*
 - Toggle monitoring of all online players' selections via `/wedisplay view`
 - Hide specific players from your view, toggle name labels, and list monitored players
+- Selections appear and disappear as you move toward or away from them (`viewall.distance-based-loading`)
 
 **Multi-region Messages from Other Plugins**
 - Renders WorldEditCUI multi-region messages (`+s|<shape>|<uuid>`, `+p`, `+poly`, `+col`, `+grid`) sent by other plugins, such as the [ClipboardCUI](https://github.com/twme-ai/ClipboardCUI) clipboard paste preview
@@ -88,7 +90,7 @@ Players can customize their own rendering preferences:
 - Paper 1.19.4 ~ 26.4; Folia / Spigot 1.20 ~ 26.4
 - Java 17 or higher (subject to the Minecraft server version's own Java requirement; Minecraft 26.x requires Java 25)
 - Required plugins:
-  - [PacketEvents](https://github.com/retrooper/packetevents) 2.14.0+ (2.15.0+ for Minecraft 26.4)
+  - [PacketEvents](https://github.com/retrooper/packetevents) 2.14.0+ (2.15.0+ for Minecraft 26.4; 2.15.1 is recommended)
 
 ### Installation
 
@@ -131,6 +133,7 @@ If Geyser runs on a proxy, install Floodgate on the backend and enable player da
 `/wedisplay toggle` - Toggle rendering on/off
 - Quick command to enable or disable selection visualization
 - Explicitly enabling WED overrides automatic WorldEditCUI detection and requests a fresh copy of the current selection from WorldEdit, so WED can still render when a client registers `worldedit:cui` but does not actually draw the selection
+- Taking over from WorldEditCUI also clears the regions the client mod was drawing
 - Disabling a manual override refreshes the current selection and hands rendering back to native WorldEditCUI
 - The override is remembered across reconnects and server switches (stored in each backend server's player data)
 - When rendering is handed to WorldEditCUI, the player gets a chat notice pointing at this command
@@ -318,7 +321,7 @@ The compiled jar will be in `target/WorldEditDisplay-version-platform.jar`
 
 Building against the Paper 26.4 API requires JDK 25. The artifact still targets Java 17 bytecode, so every server version listed under [Requirements](#requirements) keeps working.
 
-Run the Paper 1.21.11, PacketEvents 2.15.0, and Mineflayer CUI rendering test with:
+Run the Paper 1.21.11, PacketEvents 2.15.1, and Mineflayer CUI rendering test with:
 
 ```bash
 ./integration/mineflayer/run-e2e.sh
@@ -405,10 +408,12 @@ WorldEditDisplay 是一個 Minecraft 伺服器端插件，為 WorldEdit 增加�
 - 透過 `/wedisplay share` 進行邀請、接受、撤銷及停止觀看等操作
 - 每個共享選區會自動分配一個獨特的顯示顏色
 - 分享關係在伺服器重啟後仍會保持
+- 分享者改用 WorldEditCUI，或關閉自己的渲染時，觀看者仍看得到共享選區；要停止分享請用 `/wedisplay share revoke`
 
 **全覽模式** *（預設僅 op）*
 - 透過 `/wedisplay view` 切換監看所有線上玩家選區的模式
 - 可隱藏特定玩家的選區、切換名稱標籤，以及查看監看清單
+- 靠近或遠離選區時會自動顯示或隱藏（`viewall.distance-based-loading`）
 
 **其他插件送出的多選區訊息**
 - 渲染其他插件送出的 WorldEditCUI 多選區訊息（`+s|<shape>|<uuid>`、`+p`、`+poly`、`+col`、`+grid`），例如 [ClipboardCUI](https://github.com/twme-ai/ClipboardCUI) 的剪貼簿貼上預覽
@@ -427,7 +432,7 @@ WorldEditDisplay 是一個 Minecraft 伺服器端插件，為 WorldEdit 增加�
 - Paper 1.19.4 ~ 26.4；Folia / Spigot 1.20 ~ 26.4
 - Java 17 或更高版本（仍須符合 Minecraft 伺服器版本本身的 Java 需求；Minecraft 26.x 需要 Java 25）
 - 必要插件：
-  - [PacketEvents](https://github.com/retrooper/packetevents) 2.14.0+（Minecraft 26.4 需 2.15.0+）
+  - [PacketEvents](https://github.com/retrooper/packetevents) 2.14.0+（Minecraft 26.4 需 2.15.0+；建議使用 2.15.1）
 
 ### 安裝
 
@@ -470,6 +475,7 @@ WorldEditDisplay 是一個 Minecraft 伺服器端插件，為 WorldEdit 增加�
 `/wedisplay toggle` - 切換渲染開關
 - 快速指令來啟用或停用選區視覺化
 - 玩家明確啟用 WED 時，會覆寫自動 WorldEditCUI 偵測，並主動要求 WorldEdit 重送目前選區；即使客戶端註冊了 `worldedit:cui` 但實際沒有繪製選區，WED 仍可接手顯示
+- 從 WorldEditCUI 接手時，會一併清除客戶端模組原本繪製的選區
 - 關閉手動覆寫時會刷新目前選區，並將渲染交還給原生 WorldEditCUI
 - 覆寫設定在重新連線與切換伺服器後仍會保留（存於各後端伺服器的玩家資料）
 - 渲染交給 WorldEditCUI 時，玩家會收到聊天提示，告知可用此指令切換
