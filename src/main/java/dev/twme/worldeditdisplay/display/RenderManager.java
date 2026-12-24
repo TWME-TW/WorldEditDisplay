@@ -83,6 +83,7 @@ public class RenderManager {
     /** viewer → (sharer → renderer) */
     private final Map<UUID, Map<UUID, ParticleRenderer>> sharedParticleRenderers;
     private TaskWrapper particleTickTask;
+    private TaskWrapper sharedRangeTask;
 
     @FunctionalInterface
     private interface RendererFactory {
@@ -101,6 +102,7 @@ public class RenderManager {
     private static final float SHARED_HUE_STEP = 0.61803398875f;
     private static final int SHARED_COLOR_ATTEMPTS = 12;
     private static final byte BILLBOARD_CENTER = 3;
+    private static final long SHARED_RANGE_CHECK_TICKS = 20L;
 
     private TaskWrapper rebaseTask;
 
@@ -134,6 +136,7 @@ public class RenderManager {
         registerParticleRendererFactories();
         startRebaseTask();
         startParticleTickTask();
+        startSharedRangeTask();
         plugin.getLogger().info("RenderManager started");
     }
 
@@ -168,12 +171,11 @@ public class RenderManager {
             return;
         }
 
-        if (!playerData.isRenderingEnabled() || playerData.isNativeCuiActive()) {
-            clearRender(playerId);
-            return;
-        }
-
-        if (playerData.isParticleFallback()) {
+        // The client mod draws this player's own selection, but not the selections shared with them.
+        boolean rendersOwn = playerData.isRenderingEnabled() && !playerData.isNativeCuiActive();
+        if (!rendersOwn) {
+            clearOwnRenders(playerId);
+        } else if (playerData.isParticleFallback()) {
             updateParticleMainSelection(player, playerId, playerData.getSelection());
             updateParticleMultiSelections(player, playerId, playerData.getMultiRegions());
             // Shared selections for particle fallback viewers are handled in notifyViewersOfSharer
@@ -182,12 +184,20 @@ public class RenderManager {
             updateMainSelection(player, playerId, playerData.getSelection());
             updateMultiSelections(player, playerId, playerData.getMultiRegions());
         }
-        updateSharedSelections(player, playerId);
 
-        // When this player's own selection changes, update renderers for all viewers
+        if (playerData.isRenderingEnabled()) {
+            updateSharedSelections(player, playerId);
+        } else {
+            clearSharedRenders(playerId);
+        }
+
+        // Viewers watch this player's selection no matter how, or whether, the player sees it.
         notifyViewersOfSharer(player);
+        // Rendering the player's own selection clears this flag. Without it, viewers would redraw
+        // an unchanged selection every time their visible selections are checked.
+        if (!rendersOwn && playerData.getSelection() != null) playerData.getSelection().clearDirty();
 
-        if (playerData.isDebugEnabled()) {
+        if (rendersOwn && playerData.isDebugEnabled()) {
             if (playerData.isParticleFallback()) {
                 int particleCount = getParticlePointCount(playerId);
                 MessageUtil.sendTranslated(player, "command.wedisplay.debug.particle_count", particleCount);
@@ -561,7 +571,7 @@ public class RenderManager {
         }
 
         try {
-            renderer.render(sharerRegion);
+            renderBundled(renderer, sharerRegion);
             // Do NOT clear dirty here – the sharer's own updateRender handles that
         } catch (Exception e) {
             plugin.getLogger().log(Level.SEVERE, "shared render fail for viewer " + viewer.getName(), e);
@@ -790,7 +800,11 @@ public class RenderManager {
                 existingLabel.metadata().set(GeneratedEntityMetadataKeys.TextDisplay.TEXT, nameText);
                 existingLabel.syncMetadata();
             }
-            existingLabel.teleport(SpigotConversionUtil.fromBukkitLocation(labelLoc));
+            com.github.retrooper.packetevents.protocol.world.Location target =
+                    SpigotConversionUtil.fromBukkitLocation(labelLoc);
+            if (!target.getPosition().equals(existingLabel.location().getPosition())) {
+                existingLabel.teleport(target);
+            }
             return;
         }
 
@@ -974,7 +988,7 @@ public class RenderManager {
         }
 
         try {
-            currentRenderer.render(mainSelection);
+            renderBundled(currentRenderer, mainSelection);
             mainSelection.clearDirty();
         } catch (Exception e) {
             plugin.getLogger().log(Level.SEVERE, "main render fail: " + player.getName(), e);
@@ -1022,7 +1036,7 @@ public class RenderManager {
             }
 
             try {
-                renderer.render(region);
+                renderBundled(renderer, region);
                 region.clearDirty();
             } catch (Exception e) {
                 plugin.getLogger().log(Level.SEVERE, "multi render fail: " + player.getName(), e);
@@ -1140,31 +1154,10 @@ public class RenderManager {
      * Shared renderers and viewers of this player are untouched.
      */
     public void clearOwnRenders(UUID playerId) {
-        // TextDisplay renderers
         RegionRenderer mainRenderer = mainRenderers.remove(playerId);
         if (mainRenderer != null) mainRenderer.clear();
-
-        Map<UUID, RegionRenderer> playerMultiRenderers = multiRenderers.remove(playerId);
-        if (playerMultiRenderers != null) {
-            playerMultiRenderers.values().forEach(RegionRenderer::clear);
-            playerMultiRenderers.clear();
-        }
-
-        // Particle fallback renderers
         clearParticleMainRender(playerId);
-        Map<UUID, ParticleRenderer> playerMultiParticle = multiParticleRenderers.remove(playerId);
-        if (playerMultiParticle != null) {
-            playerMultiParticle.values().forEach(ParticleRenderer::clear);
-            playerMultiParticle.clear();
-        }
-    }
-
-    /**
-     * Only clear the main renderer for a player. Multi renderers are untouched.
-     */
-    public void clearMainRender(UUID playerId) {
-        RegionRenderer mainRenderer = mainRenderers.remove(playerId);
-        if (mainRenderer != null) mainRenderer.clear();
+        clearAllMultiRenderers(playerId);
     }
 
     /**
@@ -1172,9 +1165,12 @@ public class RenderManager {
      */
     public void removeMultiRenderer(UUID playerId, UUID regionId) {
         Map<UUID, RegionRenderer> playerMultiRenderers = multiRenderers.get(playerId);
-        if (playerMultiRenderers == null) return;
-        RegionRenderer renderer = playerMultiRenderers.remove(regionId);
+        RegionRenderer renderer = playerMultiRenderers != null ? playerMultiRenderers.remove(regionId) : null;
         if (renderer != null) renderer.clear();
+
+        Map<UUID, ParticleRenderer> playerMultiParticle = multiParticleRenderers.get(playerId);
+        ParticleRenderer particleRenderer = playerMultiParticle != null ? playerMultiParticle.remove(regionId) : null;
+        if (particleRenderer != null) particleRenderer.clear();
     }
 
     /**
@@ -1186,38 +1182,10 @@ public class RenderManager {
             playerMultiRenderers.values().forEach(RegionRenderer::clear);
             playerMultiRenderers.clear();
         }
-    }
-
-    /**
-     * Render (or re-render) a single multi region. Does not touch other renderers.
-     */
-    public void renderSingleMultiRegion(Player player, UUID regionId, Region region) {
-        if (region == null) return;
-        UUID playerId = player.getUniqueId();
-        Map<UUID, RegionRenderer> playerMultiRenderers = multiRenderers.computeIfAbsent(playerId, k -> new ConcurrentHashMap<>());
-
-        RegionRenderer renderer = playerMultiRenderers.get(regionId);
-
-        if (renderer != null && !renderer.getRegionType().equals(region.getClass())) {
-            renderer.clear();
-            playerMultiRenderers.remove(regionId);
-            renderer = null;
-        }
-
-        if (renderer == null) {
-            renderer = createRenderer(player, region);
-            if (renderer != null) playerMultiRenderers.put(regionId, renderer);
-            else {
-                plugin.getLogger().warning("cannot make multi renderer: " + region.getClass().getSimpleName());
-                return;
-            }
-        }
-
-        try {
-            renderer.render(region);
-            region.clearDirty();
-        } catch (Exception e) {
-            plugin.getLogger().log(Level.SEVERE, "multi render fail: " + player.getName(), e);
+        Map<UUID, ParticleRenderer> playerMultiParticle = multiParticleRenderers.remove(playerId);
+        if (playerMultiParticle != null) {
+            playerMultiParticle.values().forEach(ParticleRenderer::clear);
+            playerMultiParticle.clear();
         }
     }
 
@@ -1241,6 +1209,8 @@ public class RenderManager {
 
         labelEntities.values().forEach(m -> m.values().forEach(VirtualEntity::remove));
         labelEntities.clear();
+        labelComponentCache.clear();
+        labelComponentNames.clear();
 
         // Particle fallback renderers
         mainParticleRenderers.values().forEach(ParticleRenderer::clear);
@@ -1257,6 +1227,18 @@ public class RenderManager {
             m.clear();
         });
         sharedParticleRenderers.clear();
+    }
+
+    /**
+     * Renders in one client bundle: removed, moved and spawned shapes appear in the same frame, and
+     * neighbouring removals share one packet.
+     */
+    @SuppressWarnings("unchecked")
+    private void renderBundled(RegionRenderer renderer, Region region) {
+        // The rebase task of a Folia server runs on another thread than the viewer.
+        synchronized (renderer) {
+            plugin.getPacketShapeFactory().batch(() -> renderer.render(region));
+        }
     }
 
     private RegionRenderer createRenderer(Player player, Region region) {
@@ -1303,11 +1285,42 @@ public class RenderManager {
         }
     }
 
+    /** Applies changed particle fallback settings. Call after the render settings were reloaded. */
+    public void restartParticleTickTask() {
+        if (particleTickTask != null) {
+            particleTickTask.cancel();
+            particleTickTask = null;
+        }
+        startParticleTickTask();
+    }
+
+    /**
+     * Shows and hides shared selections as their viewers move. Without this, a selection that was
+     * out of range when it changed would not appear until its owner changed it again.
+     */
+    private void startSharedRangeTask() {
+        sharedRangeTask = FoliaScheduler.getGlobalRegionScheduler().runAtFixedRate(plugin, ignored -> {
+            for (Player viewer : Bukkit.getOnlinePlayers()) {
+                PlayerData viewerData = PlayerData.getPlayerData(viewer);
+                if (!viewerData.isRenderingEnabled()) continue;
+                if (!viewerData.isViewAllEnabled() && !viewerData.isParticleFallback()) continue;
+                FoliaScheduler.getEntityScheduler().run(viewer, plugin,
+                        task -> {
+                            if (viewer.isOnline()) updateSharedSelections(viewer, viewer.getUniqueId());
+                        }, null);
+            }
+        }, SHARED_RANGE_CHECK_TICKS, SHARED_RANGE_CHECK_TICKS);
+    }
+
     /**
      * Starts a periodic task that sends particle points to all active particle-fallback viewers.
      * Interval is read from the server config (particle_fallback.update_interval).
      */
     private void startParticleTickTask() {
+        if (!plugin.getRenderSettings().isParticleFallbackEnabled()) {
+            plugin.getLogger().info("Particle fallback is disabled in configuration.");
+            return;
+        }
         int interval = plugin.getRenderSettings().getParticleUpdateInterval();
         if (interval < 1) interval = 5;
         plugin.getLogger().info("Particle fallback tick interval: " + interval + " ticks");
@@ -1451,6 +1464,10 @@ public class RenderManager {
             particleTickTask.cancel();
             particleTickTask = null;
         }
+        if (sharedRangeTask != null) {
+            sharedRangeTask.cancel();
+            sharedRangeTask = null;
+        }
         clearAllRenders();
     }
 
@@ -1500,7 +1517,9 @@ public class RenderManager {
 
     public void refreshPlayerRenderer(Player player) {
         UUID playerId = player.getUniqueId();
-        clearRender(playerId);
+        // Viewers of this player's selection use their own settings, so their renderers stay.
+        clearOwnRenders(playerId);
+        clearSharedRenders(playerId);
 
         PlayerData playerData = PlayerData.getPlayerData(player);
         if (playerData != null) {

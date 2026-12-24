@@ -104,18 +104,12 @@ public class CuboidRenderer extends RegionRenderer<CuboidRegion> {
         if (gridSpacing > 0) {
             spacingX = spacingY = spacingZ = gridSpacing;
         } else {
-            int gridDivision = settings.getCuboidHeightGridDivision();
+            int gridDivision = Math.max(1, settings.getCuboidHeightGridDivision());
             int maxGridSpacing = settings.getCuboidMaxGridSpacing();
 
-            spacingX = Math.max(MIN_SPACING, (int) (sizeX / gridDivision));
-            spacingY = Math.max(MIN_SPACING, (int) (sizeY / gridDivision));
-            spacingZ = Math.max(MIN_SPACING, (int) (sizeZ / gridDivision));
-
-            if (maxGridSpacing != -1) {
-                spacingX = Math.min(spacingX, maxGridSpacing);
-                spacingY = Math.min(spacingY, maxGridSpacing);
-                spacingZ = Math.min(spacingZ, maxGridSpacing);
-            }
+            spacingX = calculateGridSpacing(sizeX, gridDivision, maxGridSpacing);
+            spacingY = calculateGridSpacing(sizeY, gridDivision, maxGridSpacing);
+            spacingZ = calculateGridSpacing(sizeZ, gridDivision, maxGridSpacing);
         }
 
         if (sizeX < MIN_SPACING && sizeY < MIN_SPACING && sizeZ < MIN_SPACING) return;
@@ -127,6 +121,11 @@ public class CuboidRenderer extends RegionRenderer<CuboidRegion> {
         renderXYPlane(x1, y1, z2, x2, y2, spacingX, spacingY, gridColor);
         renderYZPlane(x1, y1, z1, y2, z2, spacingY, spacingZ, gridColor);
         renderYZPlane(x2, y1, z1, y2, z2, spacingY, spacingZ, gridColor);
+    }
+
+    private static double calculateGridSpacing(double size, int gridDivision, int maxGridSpacing) {
+        int spacing = Math.max(1, (int) (size / gridDivision));
+        return Math.max(MIN_SPACING, limitGridSpacing(spacing, maxGridSpacing, size, MAX_GRID_LINES));
     }
 
     /**

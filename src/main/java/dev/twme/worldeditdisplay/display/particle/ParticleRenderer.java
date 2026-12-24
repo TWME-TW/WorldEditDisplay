@@ -1,8 +1,11 @@
 package dev.twme.worldeditdisplay.display.particle;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
@@ -19,12 +22,12 @@ import dev.twme.worldeditdisplay.region.Vector3;
  * Abstract base class for rendering region selections using Bukkit Particle API.
  * <p>
  * Used by Bedrock players and Java players using the particle fallback.
- * Uses {@link Player#spawnParticle(Particle, Location, int, double, double, double, double)}
+ * Uses {@link Player#spawnParticle(Particle, double, double, double, int, double, double, double, double)}
  * so that particles are sent to exactly one viewer, preserving per-player visibility.
  * <p>
- * Subclasses implement {@link #renderPoints(Region)} to discretise the region geometry
- * into point clouds, and {@link #tick()} sends them to the owning player (or to
- * shared viewers).
+ * Subclasses implement {@link #renderPoints(Region)} to describe the region as edges. Only the
+ * edges are stored; {@link #tick()} works out the particles near each viewer. Memory and packets
+ * therefore stay bounded, no matter how large the selection is.
  *
  * @param <T> the region type this renderer handles
  */
@@ -32,27 +35,27 @@ public abstract class ParticleRenderer<T extends Region> {
 
     private static final Particle DUST_PARTICLE = resolveDustParticle();
 
+    /** Upper bound of particles sent to one viewer per update; denser outlines are thinned out. */
+    static final int MAX_PARTICLES_PER_UPDATE = 800;
+    private static final double MIN_MARKER_DENSITY = 3.0;
+
     protected final WorldEditDisplay plugin;
     protected final Player player;
     protected final UUID playerUUID;
     protected final PlayerRenderSettings settings;
 
-    // Edge points → sent as FLAME particles (or DUST in shared mode)
-    protected List<Vector3> edgePoints;
-    // Colored edge points → sent as DUST with their specific colour (for point markers rendered as box frames)
-    protected List<ColoredEdgePoint> coloredEdgePoints;
-    // Marker points (point1/point2) → single DUST dot (simple fallback)
-    protected List<MarkerPoint> markerPoints;
+    private final List<Edge> edges = new ArrayList<>();
     // Viewers that should receive particles (only the owner by default)
     protected final List<UUID> viewers;
 
     // When non-null, ALL particles use this colour (shared selections via DUST).
-    // When null, edge points use FLAME and marker points use the configured DustOptions color.
+    // When null, region edges use FLAME (or their CUI colour) and markers use their own colour.
     protected Color sharedColor;
 
-    // Configuration (will be loaded from ParticleFallbackSettings in Phase 3)
+    /** CUI colour of the region being rendered, or null to use FLAME particles. */
+    private Color edgeColor;
     protected double edgeDensity = 1.0;
-    protected int particleInterval = 5; // ticks between particle sends
+    private double maxDistance = 64.0;
 
     protected static final double MIN_SEGMENTS = 12;
     protected static final double MAX_SEGMENTS = 60;
@@ -62,9 +65,6 @@ public abstract class ParticleRenderer<T extends Region> {
         this.player = player;
         this.playerUUID = player.getUniqueId();
         this.settings = settings;
-        this.edgePoints = new ArrayList<>();
-        this.coloredEdgePoints = new ArrayList<>();
-        this.markerPoints = new ArrayList<>();
         this.viewers = new ArrayList<>();
         this.viewers.add(playerUUID);
     }
@@ -75,14 +75,14 @@ public abstract class ParticleRenderer<T extends Region> {
      * Rebuild the particle geometry while retaining the current viewers.
      */
     public final synchronized void render(T region) {
-        clearPoints();
+        edges.clear();
+        edgeColor = region.getOverrideColor(0);
         renderPoints(region);
-        limitEdgePoints();
     }
 
     /**
-     * Compute the point cloud for this region.
-     * Subclasses must populate {@link #edgePoints} and {@link #markerPoints}.
+     * Describe the outline of this region with {@link #addEdge}, {@link #addPoint} and the
+     * marker helpers.
      */
     protected abstract void renderPoints(T region);
 
@@ -94,38 +94,59 @@ public abstract class ParticleRenderer<T extends Region> {
     // ─── Tick / send ─────────────────────────────────────────────────────────
 
     /**
-     * Send all cached points as particles to every viewer.
+     * Send the particles near each viewer.
      * Call this periodically (e.g. every 5 ticks) via a shared scheduler task.
      */
     public synchronized void tick() {
-        if (edgePoints.isEmpty() && coloredEdgePoints.isEmpty() && markerPoints.isEmpty()) return;
-        if (viewers.isEmpty()) return;
+        if (edges.isEmpty()) return;
 
-        if (sharedColor != null) {
-            Particle.DustOptions dustOptions = new Particle.DustOptions(
-                    Color.fromRGB(sharedColor.getRed(), sharedColor.getGreen(), sharedColor.getBlue()),
-                    1.0f);
-            for (UUID viewerId : viewers) {
-                Player viewer = Bukkit.getPlayer(viewerId);
-                if (viewer == null || !viewer.isOnline()) continue;
-                sendPointsAsDust(viewer, dustOptions);
-            }
-        } else {
-            for (UUID viewerId : viewers) {
-                Player viewer = Bukkit.getPlayer(viewerId);
-                if (viewer == null || !viewer.isOnline()) continue;
-                sendFlameParticles(viewer);
-                sendColoredEdgeParticles(viewer);
-                sendMarkerParticles(viewer);
-            }
+        for (UUID viewerId : viewers) {
+            Player viewer = Bukkit.getPlayer(viewerId);
+            if (viewer == null || !viewer.isOnline()) continue;
+            Location location = viewer.getLocation();
+            Map<Color, Particle.DustOptions> dustOptions = new HashMap<>();
+            forEachVisiblePoint(location.getX(), location.getY(), location.getZ(), (x, y, z, color) -> {
+                Color dust = sharedColor != null ? sharedColor : color;
+                if (dust == null) {
+                    viewer.spawnParticle(Particle.FLAME, x, y, z, 0, 0.0, 0.0, 0.0, 0.0);
+                } else {
+                    viewer.spawnParticle(DUST_PARTICLE, x, y, z, 0, 0.0, 0.0, 0.0, 0.0,
+                            dustOptions.computeIfAbsent(dust, ParticleRenderer::createDustOptions));
+                }
+            });
         }
     }
 
-    private void sendFlameParticles(Player viewer) {
-        for (Vector3 point : edgePoints) {
-            viewer.spawnParticle(Particle.FLAME,
-                    point.getX(), point.getY(), point.getZ(),
-                    0, 0.0, 0.0, 0.0, 0.0);
+    /**
+     * Visits the points within {@link #maxDistance} of a position, at most
+     * {@link #MAX_PARTICLES_PER_UPDATE} of them. Points keep their place on the edge while the
+     * viewer moves, so the outline does not shimmer.
+     */
+    synchronized void forEachVisiblePoint(double x, double y, double z, PointConsumer consumer) {
+        int[] ranges = new int[edges.size() * 2];
+        long visible = 0;
+        for (int index = 0; index < edges.size(); index++) {
+            Edge edge = edges.get(index);
+            edge.visibleRange(x, y, z, maxDistance, ranges, index * 2);
+            visible += Math.max(0L, (long) ranges[index * 2 + 1] - ranges[index * 2] + 1);
+        }
+
+        long stride = Math.max(1L, (visible + MAX_PARTICLES_PER_UPDATE - 1) / MAX_PARTICLES_PER_UPDATE);
+        int sent = 0;
+        for (int index = 0; index < edges.size(); index++) {
+            Edge edge = edges.get(index);
+            long first = ranges[index * 2];
+            long last = ranges[index * 2 + 1];
+            // Offset by the edge index, so that many short edges are thinned out evenly as well.
+            first += Math.floorMod(-(first + index), stride);
+            for (long step = first; step <= last && sent < MAX_PARTICLES_PER_UPDATE; step += stride, sent++) {
+                double progress = edge.segments == 0 ? 0.0 : (double) step / edge.segments;
+                consumer.accept(
+                        edge.from.getX() + (edge.to.getX() - edge.from.getX()) * progress,
+                        edge.from.getY() + (edge.to.getY() - edge.from.getY()) * progress,
+                        edge.from.getZ() + (edge.to.getZ() - edge.from.getZ()) * progress,
+                        edge.color);
+            }
         }
     }
 
@@ -137,67 +158,18 @@ public abstract class ParticleRenderer<T extends Region> {
         }
     }
 
-    /** All point types rendered as DUST with the same colour (shared / viewall mode). */
-    private void sendPointsAsDust(Player viewer, Particle.DustOptions dustOptions) {
-        for (Vector3 point : edgePoints) {
-            viewer.spawnParticle(DUST_PARTICLE,
-                    point.getX(), point.getY(), point.getZ(),
-                    0, 0.0, 0.0, 0.0, 0.0, dustOptions);
-        }
-        for (ColoredEdgePoint cp : coloredEdgePoints) {
-            viewer.spawnParticle(DUST_PARTICLE,
-                    cp.position.getX(), cp.position.getY(), cp.position.getZ(),
-                    0, 0.0, 0.0, 0.0, 0.0, dustOptions);
-        }
-        for (MarkerPoint mp : markerPoints) {
-            viewer.spawnParticle(DUST_PARTICLE,
-                    mp.position.getX(), mp.position.getY(), mp.position.getZ(),
-                    0, 0.0, 0.0, 0.0, 0.0, dustOptions);
-        }
-    }
-
-    /** Colored edge points (point-marker box frames) → DUST with their own colour. */
-    private void sendColoredEdgeParticles(Player viewer) {
-        for (ColoredEdgePoint cp : coloredEdgePoints) {
-            Color color = cp.color;
-            if (color == null) color = Color.RED;
-            Particle.DustOptions dustOptions = new Particle.DustOptions(
-                    Color.fromRGB(color.getRed(), color.getGreen(), color.getBlue()),
-                    1.0f);
-            viewer.spawnParticle(DUST_PARTICLE,
-                    cp.position.getX(), cp.position.getY(), cp.position.getZ(),
-                    0, 0.0, 0.0, 0.0, 0.0, dustOptions);
-        }
-    }
-
-    /** Single-point markers → DUST with their own colour. */
-    private void sendMarkerParticles(Player viewer) {
-        for (MarkerPoint mp : markerPoints) {
-            Color color = mp.color;
-            if (color == null) color = Color.RED;
-            Particle.DustOptions dustOptions = new Particle.DustOptions(
-                    Color.fromRGB(color.getRed(), color.getGreen(), color.getBlue()),
-                    1.0f);
-            viewer.spawnParticle(DUST_PARTICLE,
-                    mp.position.getX(), mp.position.getY(), mp.position.getZ(),
-                    0, 0.0, 0.0, 0.0, 0.0, dustOptions);
-        }
+    private static Particle.DustOptions createDustOptions(Color color) {
+        return new Particle.DustOptions(Color.fromRGB(color.getRed(), color.getGreen(), color.getBlue()), 1.0f);
     }
 
     // ─── Cleanup ─────────────────────────────────────────────────────────────
 
     /**
-     * Clear all cached points and reset state.
+     * Clear all cached edges and reset state.
      */
     public synchronized void clear() {
-        clearPoints();
+        edges.clear();
         viewers.clear();
-    }
-
-    private void clearPoints() {
-        edgePoints.clear();
-        coloredEdgePoints.clear();
-        markerPoints.clear();
     }
 
     // ─── Viewer management ───────────────────────────────────────────────────
@@ -237,22 +209,49 @@ public abstract class ParticleRenderer<T extends Region> {
      * Called once after the renderer is created.
      */
     public void applyServerSettings(dev.twme.worldeditdisplay.config.RenderSettings renderSettings) {
-        this.edgeDensity = Math.max(0.25, Math.min(renderSettings.getParticleEdgeDensity(), 4.0));
+        setEdgeDensity(renderSettings.getParticleEdgeDensity());
+        setMaxDistance(renderSettings.getParticleMaxRenderDistance());
     }
 
     public void setEdgeDensity(double edgeDensity) {
         this.edgeDensity = Math.max(0.25, Math.min(edgeDensity, 4.0));
     }
 
-    public void setParticleInterval(int intervalTicks) {
-        this.particleInterval = Math.max(1, intervalTicks);
-    }
-
     public double getEdgeDensity() {
         return edgeDensity;
     }
 
-    // ─── Helper: compute circle ring points (for cylinder, ellipsoid) ────────
+    public void setMaxDistance(double maxDistance) {
+        this.maxDistance = Math.max(1.0, maxDistance);
+    }
+
+    // ─── Helpers: describe the outline ───────────────────────────────────────
+
+    /** Adds a region edge, drawn from {@code from} to {@code to} inclusive. */
+    protected void addEdge(Vector3 from, Vector3 to) {
+        addEdge(from, to, edgeColor, edgeDensity);
+    }
+
+    /** Adds a single region point. */
+    protected void addPoint(Vector3 point) {
+        addEdge(point, point, edgeColor, edgeDensity);
+    }
+
+    private void addEdge(Vector3 from, Vector3 to, Color color, double density) {
+        // Same rule as Text Display shapes: fully transparent CUI colours draw nothing.
+        if (color != null && color.getAlpha() == 0) return;
+        double length = from.distance(to);
+        if (!Double.isFinite(length)) return;
+        int segments = length < 0.001 ? 0 : (int) Math.max(1, Math.ceil(length * density));
+        edges.add(new Edge(from, to, segments, color));
+    }
+
+    /** Colour of a marker: the CUI colour of this multi-region, or the configured default. */
+    protected Color markerColor(Region region, int overrideIndex, Color defaultColor) {
+        Color override = region.getOverrideColor(overrideIndex);
+        if (override != null) return override;
+        return defaultColor != null ? defaultColor : Color.RED;
+    }
 
     /**
      * Compute points along a circle/ellipse ring.
@@ -281,98 +280,42 @@ public abstract class ParticleRenderer<T extends Region> {
         return points;
     }
 
-    // ─── Helper: interpolate between two points ──────────────────────────────
-
-    /**
-     * Linearly interpolate between two 3D points with the given density.
-     * Includes both endpoints so the entire edge is covered.
-     *
-     * @return list of points along the line segment, inclusive of both {@code from} and {@code to}
-     */
-    protected List<Vector3> interpolateLine(Vector3 from, Vector3 to, double density) {
-        double distance = from.distance(to);
-        if (distance < 0.001) {
-            List<Vector3> result = new ArrayList<>(1);
-            result.add(from);
-            return result;
-        }
-        // Number of segments = ceil(distance * density); number of points = segments + 1
-        int segments = Math.max(1, (int) Math.ceil(distance * density));
-        List<Vector3> points = new ArrayList<>(segments + 1);
-        for (int i = 0; i <= segments; i++) {
-            double t = (double) i / segments;
-            double x = from.getX() + (to.getX() - from.getX()) * t;
-            double y = from.getY() + (to.getY() - from.getY()) * t;
-            double z = from.getZ() + (to.getZ() - from.getZ()) * t;
-            points.add(new Vector3(x, y, z));
-        }
-        return points;
-    }
-
-    // ─── Helper data classes ────────────────────────────────────────────────
-
-    /**
-     * An edge point with an associated colour, rendered as DUST.
-     * Used for point-marker box frames (1×1×1 block outlines).
-     */
-    protected static class ColoredEdgePoint {
-        final Vector3 position;
-        final Color color;
-
-        ColoredEdgePoint(Vector3 position, Color color) {
-            this.position = position;
-            this.color = color;
-        }
-    }
-
-    /**
-     * A single-dot marker point with an associated colour, rendered as DUST.
-     */
-    protected static class MarkerPoint {
-        final Vector3 position;
-        final Color color;
-
-        MarkerPoint(Vector3 position, Color color) {
-            this.position = position;
-            this.color = color;
-        }
-    }
-
-    // ─── Helper: render a box frame between two corners ─────────────────────
-
     /**
      * Renders the 12 edges of an axis-aligned box from {@code min} to {@code max}
-     * as coloured edge points (DUST). Matches TextDisplay's {@code renderBoxFrame}.
+     * as coloured edges (DUST). Matches TextDisplay's {@code renderBoxFrame}.
      */
     protected void renderBoxFrame(Vector3 min, Vector3 max, Color color) {
-        double minX = min.getX(), minY = min.getY(), minZ = min.getZ();
-        double maxX = max.getX(), maxY = max.getY(), maxZ = max.getZ();
-
-        Vector3 v000 = new Vector3(minX, minY, minZ);
-        Vector3 v001 = new Vector3(minX, minY, maxZ);
-        Vector3 v010 = new Vector3(minX, maxY, minZ);
-        Vector3 v011 = new Vector3(minX, maxY, maxZ);
-        Vector3 v100 = new Vector3(maxX, minY, minZ);
-        Vector3 v101 = new Vector3(maxX, minY, maxZ);
-        Vector3 v110 = new Vector3(maxX, maxY, minZ);
-        Vector3 v111 = new Vector3(maxX, maxY, maxZ);
-
-        double density = Math.max(edgeDensity, 3.0);
-        for (Vector3 v : interpolateLine(v000, v001, density)) coloredEdgePoints.add(new ColoredEdgePoint(v, color));
-        for (Vector3 v : interpolateLine(v000, v100, density)) coloredEdgePoints.add(new ColoredEdgePoint(v, color));
-        for (Vector3 v : interpolateLine(v001, v101, density)) coloredEdgePoints.add(new ColoredEdgePoint(v, color));
-        for (Vector3 v : interpolateLine(v100, v101, density)) coloredEdgePoints.add(new ColoredEdgePoint(v, color));
-        for (Vector3 v : interpolateLine(v010, v011, density)) coloredEdgePoints.add(new ColoredEdgePoint(v, color));
-        for (Vector3 v : interpolateLine(v010, v110, density)) coloredEdgePoints.add(new ColoredEdgePoint(v, color));
-        for (Vector3 v : interpolateLine(v011, v111, density)) coloredEdgePoints.add(new ColoredEdgePoint(v, color));
-        for (Vector3 v : interpolateLine(v110, v111, density)) coloredEdgePoints.add(new ColoredEdgePoint(v, color));
-        for (Vector3 v : interpolateLine(v000, v010, density)) coloredEdgePoints.add(new ColoredEdgePoint(v, color));
-        for (Vector3 v : interpolateLine(v001, v011, density)) coloredEdgePoints.add(new ColoredEdgePoint(v, color));
-        for (Vector3 v : interpolateLine(v100, v110, density)) coloredEdgePoints.add(new ColoredEdgePoint(v, color));
-        for (Vector3 v : interpolateLine(v101, v111, density)) coloredEdgePoints.add(new ColoredEdgePoint(v, color));
+        double density = Math.max(edgeDensity, MIN_MARKER_DENSITY);
+        addBoxEdges(min, max, (from, to) -> addEdge(from, to, color, density));
     }
 
-    // ─── Helper: render a point marker as a 1×1×1 box frame ─────────────────
+    /** Visits the 12 edges of an axis-aligned box. */
+    protected static void addBoxEdges(Vector3 min, Vector3 max, BiConsumer<Vector3, Vector3> edgeConsumer) {
+        Vector3 v000 = new Vector3(min.getX(), min.getY(), min.getZ());
+        Vector3 v001 = new Vector3(min.getX(), min.getY(), max.getZ());
+        Vector3 v010 = new Vector3(min.getX(), max.getY(), min.getZ());
+        Vector3 v011 = new Vector3(min.getX(), max.getY(), max.getZ());
+        Vector3 v100 = new Vector3(max.getX(), min.getY(), min.getZ());
+        Vector3 v101 = new Vector3(max.getX(), min.getY(), max.getZ());
+        Vector3 v110 = new Vector3(max.getX(), max.getY(), min.getZ());
+        Vector3 v111 = new Vector3(max.getX(), max.getY(), max.getZ());
+
+        // Bottom face
+        edgeConsumer.accept(v000, v001);
+        edgeConsumer.accept(v000, v100);
+        edgeConsumer.accept(v001, v101);
+        edgeConsumer.accept(v100, v101);
+        // Top face
+        edgeConsumer.accept(v010, v011);
+        edgeConsumer.accept(v010, v110);
+        edgeConsumer.accept(v011, v111);
+        edgeConsumer.accept(v110, v111);
+        // Vertical edges
+        edgeConsumer.accept(v000, v010);
+        edgeConsumer.accept(v001, v011);
+        edgeConsumer.accept(v100, v110);
+        edgeConsumer.accept(v101, v111);
+    }
 
     /**
      * Adds coloured edge points forming a 1×1×1 box around the given block coordinate,
@@ -380,26 +323,18 @@ public abstract class ParticleRenderer<T extends Region> {
      * The box spans from {@code (x-0.03, y-0.03, z-0.03)} to {@code (x+1.03, y+1.03, z+1.03)}.
      */
     protected void renderPointMarkerBox(Vector3 point, Color color) {
-        if (color == null) color = Color.RED;
         double padding = 0.03;
-        double minX = point.getX() - padding;
-        double minY = point.getY() - padding;
-        double minZ = point.getZ() - padding;
-        double maxX = point.getX() + 1.0 + padding;
-        double maxY = point.getY() + 1.0 + padding;
-        double maxZ = point.getZ() + 1.0 + padding;
-        renderBoxFrame(new Vector3(minX, minY, minZ), new Vector3(maxX, maxY, maxZ), color);
+        renderBoxFrame(
+                new Vector3(point.getX() - padding, point.getY() - padding, point.getZ() - padding),
+                new Vector3(point.getX() + 1.0 + padding, point.getY() + 1.0 + padding, point.getZ() + 1.0 + padding),
+                color);
     }
-
-    // ─── Helper: render a small cube marker ─────────────────────────────────
 
     /**
      * Renders a small cube centred at {@code center} with the given {@code size}.
-     * Used for Polyhedron and Cylinder centre markers (matching TextDisplay's
-     * {@code renderCube}), which are small — not full 1×1×1 blocks.
+     * Used for polyhedron vertices (matching TextDisplay's {@code renderCube}).
      */
     protected void renderSmallCube(Vector3 center, Color color, double size) {
-        if (color == null) color = Color.RED;
         double half = Math.max(size, 0.02) / 2.0;
         renderBoxFrame(
                 new Vector3(center.getX() - half, center.getY() - half, center.getZ() - half),
@@ -407,40 +342,48 @@ public abstract class ParticleRenderer<T extends Region> {
                 color);
     }
 
-    // ─── Post-render processing ──────────────────────────────────────────────
-
-    private static final int LARGE_SELECTION_THRESHOLD = 800;
-    private static final double MIN_DOWNGRADE_SCALE = 0.25;
-
-    /**
-     * If the total particle count exceeds the threshold, edge points are
-     * sub-sampled to keep packet count manageable.
-     */
-    private void limitEdgePoints() {
-        int total = edgePoints.size() + coloredEdgePoints.size() + markerPoints.size();
-        if (total <= LARGE_SELECTION_THRESHOLD) return;
-
-        double scale = Math.max(MIN_DOWNGRADE_SCALE, (double) LARGE_SELECTION_THRESHOLD / total);
-        int targetEdge = Math.max(8, (int) (edgePoints.size() * scale));
-
-        if (targetEdge < edgePoints.size()) {
-            List<Vector3> reduced = new ArrayList<>(targetEdge);
-            int step = Math.max(1, edgePoints.size() / targetEdge);
-            for (int i = 0; i < edgePoints.size(); i += step) {
-                reduced.add(edgePoints.get(i));
-            }
-            edgePoints = reduced;
-        }
-    }
-
     // ─── Point count ─────────────────────────────────────────────────────────
 
     /**
-     * @return the total number of edge + marker points currently in the cache
+     * @return the number of points of the full outline, before distance and count limits
      */
     public synchronized int getPointCount() {
-        return edgePoints.size() + coloredEdgePoints.size() + markerPoints.size();
+        long count = 0;
+        for (Edge edge : edges) count += edge.segments + 1L;
+        return (int) Math.min(count, Integer.MAX_VALUE);
     }
 
-    // ─── Viewers ────────────────────────────────────────────────────────────
+    @FunctionalInterface
+    interface PointConsumer {
+        void accept(double x, double y, double z, Color color);
+    }
+
+    /** Evenly spaced points from {@code from} to {@code to}: {@code segments + 1} of them. */
+    private record Edge(Vector3 from, Vector3 to, int segments, Color color) {
+
+        /** Stores the first and last visible point index; the range is empty when first > last. */
+        private void visibleRange(double x, double y, double z, double distance, int[] ranges, int offset) {
+            double dx = to.getX() - from.getX(), dy = to.getY() - from.getY(), dz = to.getZ() - from.getZ();
+            double px = from.getX() - x, py = from.getY() - y, pz = from.getZ() - z;
+            double a = dx * dx + dy * dy + dz * dz;
+            double c = px * px + py * py + pz * pz - distance * distance;
+            ranges[offset] = 0;
+            ranges[offset + 1] = -1;
+            if (segments == 0) {
+                if (c <= 0) ranges[offset + 1] = 0;
+                return;
+            }
+
+            // Where the line enters and leaves the sphere around the viewer: |p + t * d| = distance
+            double halfB = px * dx + py * dy + pz * dz;
+            double discriminant = halfB * halfB - a * c;
+            if (discriminant < 0) return;
+            double root = Math.sqrt(discriminant);
+            double enter = Math.max(0.0, (-halfB - root) / a);
+            double leave = Math.min(1.0, (-halfB + root) / a);
+            if (enter > leave) return;
+            ranges[offset] = (int) Math.ceil(enter * segments);
+            ranges[offset + 1] = (int) Math.floor(leave * segments);
+        }
+    }
 }

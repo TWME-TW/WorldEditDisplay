@@ -164,6 +164,7 @@ public class RenderSettings {
         
         cuboidSeeThrough = true;
         cuboidFillSeeThrough = true;
+        cuboidEdgeColor = ColorUtil.parseHexColor("#CC3333CC");
         cuboidPoint1Color = ColorUtil.parseHexColor("#33CC33CC");
         cuboidPoint2Color = ColorUtil.parseHexColor("#3333CCCC");
         cuboidGridColor = ColorUtil.parseHexColor("#CC4C4CCC");
@@ -197,6 +198,7 @@ public class RenderSettings {
         
         ellipsoidSeeThrough = true;
         ellipsoidFillSeeThrough = true;
+        ellipsoidLineColor = ColorUtil.parseHexColor("#CC4C4CCC");
         ellipsoidCenterLineColor = ColorUtil.parseHexColor("#CC3333CC");
         ellipsoidCenterColor = ColorUtil.parseHexColor("#CCCC33CC");
         ellipsoidLineThickness = 0.04f;
@@ -215,6 +217,7 @@ public class RenderSettings {
         
         polygonSeeThrough = true;
         polygonFillSeeThrough = true;
+        polygonEdgeColor = ColorUtil.parseHexColor("#CC4C4CCC");
         polygonVertexColor = ColorUtil.parseHexColor("#33CCCCCC");
         polygonVerticalColor = ColorUtil.parseHexColor("#CC4C4CCC");
         polygonFillEnabled = false;
@@ -226,6 +229,7 @@ public class RenderSettings {
         
         polyhedronSeeThrough = true;
         polyhedronFillSeeThrough = true;
+        polyhedronLineColor = ColorUtil.parseHexColor("#CC3333CC");
         polyhedronVertex0Color = ColorUtil.parseHexColor("#33CC33CC");
         polyhedronVertexColor = ColorUtil.parseHexColor("#33CCCCCC");
         polyhedronFillEnabled = false;

@@ -1,11 +1,13 @@
 package dev.twme.worldeditdisplay.util;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import org.bukkit.entity.Player;
 
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPluginMessage;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPluginMessage;
 
 import dev.twme.worldeditdisplay.common.Constants;
 
@@ -14,8 +16,25 @@ import dev.twme.worldeditdisplay.common.Constants;
  */
 public final class CuiProtocolUtil {
     private static final String CUI_VERSION_MESSAGE = "v|4";
+    private static final List<String> CLEAR_MESSAGES = List.of("s|clear", "+s|clear");
 
     private CuiProtocolUtil() {
+    }
+
+    /**
+     * Makes the client mod drop everything it draws: the player's selection and all multi-regions.
+     *
+     * <p>Needed whenever WorldEditDisplay takes over from an active client mod. From then on CUI
+     * messages no longer reach the client, so its last regions would stay on screen until the
+     * player changes world or reconnects. Sent silently, because WorldEditDisplay's own listener
+     * would intercept the messages.</p>
+     */
+    public static void clearClientRegions(Player player) {
+        for (String message : CLEAR_MESSAGES) {
+            PacketEvents.getAPI().getPlayerManager().sendPacketSilently(player,
+                    new WrapperPlayServerPluginMessage(Constants.CUI_CHANNEL,
+                            message.getBytes(StandardCharsets.UTF_8)));
+        }
     }
 
     /**

@@ -47,7 +47,7 @@ public class CylinderRegion extends Region {
 
     @Override
     public boolean isDefined() {
-        return center != null && radiusX > 0 && radiusZ > 0 && maxY > minY;
+        return center != null && radiusX > 0 && radiusZ > 0 && maxY >= minY;
     }
 
     @Override
@@ -60,7 +60,7 @@ public class CylinderRegion extends Region {
         sb.append("  Max Y: ").append(maxY).append('\n');
 
         if (isDefined()) {
-            int height = maxY - minY;
+            int height = maxY - minY + 1;
             double volume = Math.PI * radiusX * radiusZ * height;
             sb.append("  Height: ").append(height).append(" blocks\n");
             sb.append("  Approximate volume: ").append((long) volume).append(" blocks");

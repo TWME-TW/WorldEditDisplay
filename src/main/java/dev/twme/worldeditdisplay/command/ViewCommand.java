@@ -207,7 +207,7 @@ public class ViewCommand {
             }
         }
 
-        int pageSize = plugin.getConfig().getInt("share.list_page_size", 8);
+        int pageSize = Math.max(1, plugin.getConfig().getInt("share.list_page_size", 8));
         int totalPages = Math.max(1, (lines.size() + pageSize - 1) / pageSize);
         page = Math.max(0, Math.min(page, totalPages - 1));
 

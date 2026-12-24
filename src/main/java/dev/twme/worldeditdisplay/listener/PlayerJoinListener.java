@@ -33,7 +33,7 @@ public class PlayerJoinListener implements Listener {
         plugin.getLanguageManager().getPlayerLanguage(player);
 
         // Set auto-rendering based on permissions
-        PlayerData playerData = PlayerData.getPlayerData(player);
+        PlayerData playerData = PlayerData.startSession(player);
         playerData.setRenderingEnabled(player.hasPermission("worldeditdisplay.render.auto-enable"));
 
         // Restore a previous /wedisplay toggle choice to keep WorldEditDisplay over a detected CUI client

@@ -56,6 +56,7 @@ public class InboundPacketListener implements PacketListener {
         if (!isCuiHandshake(packet.getChannelName(), packet.getData())) return;
 
         Player player = event.getPlayer();
+        if (player == null) return;
         PlayerData playerData = PlayerData.getPlayerData(player);
         if (playerData.isCuiEnabled()) return;
 
@@ -66,7 +67,8 @@ public class InboundPacketListener implements PacketListener {
         FoliaScheduler.getEntityScheduler().run(player, plugin, ignored -> {
             // A manual WED override may have been enabled after this handoff was queued.
             if (!active || plugin.getRenderManager() == null || !shouldClearForNativeCui(playerData)) return;
-            plugin.getRenderManager().clearRender(player.getUniqueId());
+            // Drops this player's own renderers; selections shared with or by them stay visible.
+            plugin.getRenderManager().updateRender(player);
         }, null);
         scheduleHandoffNotice(player, playerData);
     }

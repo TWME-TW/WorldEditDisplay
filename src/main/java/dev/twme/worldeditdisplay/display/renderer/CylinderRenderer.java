@@ -167,7 +167,10 @@ public class CylinderRenderer extends RegionRenderer<CylinderRegion> {
                 );
             }
 
-            for (int dz = (int)-Math.ceil(radiusZ); dz <= Math.ceil(radiusZ); dz++) {
+            int extent = (int) Math.ceil(radiusZ);
+            int step = calculateFlatGridStep(extent);
+            // Start at a multiple of the step, so that the centre line is always drawn.
+            for (int dz = -(extent / step) * step; dz <= extent; dz += step) {
                 double z = centerZ + dz;
                 Color mat = (dz == 0) ? centerLineMat : gridMat;
                 float thick = (dz == 0) ? settings.getCylinderCenterLineThickness() : settings.getCylinderGridThickness();
@@ -187,7 +190,9 @@ public class CylinderRenderer extends RegionRenderer<CylinderRegion> {
                 );
             }
 
-            for (int dx = (int)-Math.ceil(radiusX); dx <= Math.ceil(radiusX); dx++) {
+            int extent = (int) Math.ceil(radiusX);
+            int step = calculateFlatGridStep(extent);
+            for (int dx = -(extent / step) * step; dx <= extent; dx += step) {
                 double x = centerX + dx;
                 Color mat = (dx == 0) ? centerLineMat : gridMat;
                 float thick = (dx == 0) ? settings.getCylinderCenterLineThickness() : settings.getCylinderGridThickness();
@@ -199,11 +204,8 @@ public class CylinderRenderer extends RegionRenderer<CylinderRegion> {
     }
 
     private int calculateGridStep(int height) {
-        int step = Math.max(1, height / settings.getCylinderHeightGridDivision());
-        if (settings.getCylinderMaxGridSpacing() != -1) {
-            step = Math.min(step, settings.getCylinderMaxGridSpacing());
-        }
-        return step;
+        int step = Math.max(1, height / Math.max(1, settings.getCylinderHeightGridDivision()));
+        return limitGridSpacing(step, settings.getCylinderMaxGridSpacing(), height, MAX_GRID_RINGS);
     }
 
     private int calculateCircleSegments(double radiusX, double radiusZ) {
@@ -240,8 +242,8 @@ public class CylinderRenderer extends RegionRenderer<CylinderRegion> {
         int posX = (int)Math.ceil(radiusX), negX = (int)-Math.ceil(radiusX);
         int posZ = (int)Math.ceil(radiusZ), negZ = (int)-Math.ceil(radiusZ);
 
-        int xStep = calculateXGridStep(radiusX);
-        int zStep = calculateZGridStep(radiusZ);
+        int xStep = calculateRadiusGridStep(radiusX);
+        int zStep = calculateRadiusGridStep(radiusZ);
 
         for (int dx = negX; dx <= posX; dx += xStep) {
             double x = centerX + dx;
@@ -291,8 +293,8 @@ public class CylinderRenderer extends RegionRenderer<CylinderRegion> {
         int posX = (int) Math.ceil(radiusX), negX = (int) -Math.ceil(radiusX);
         int posZ = (int) Math.ceil(radiusZ), negZ = (int) -Math.ceil(radiusZ);
 
-        int xStep = calculateXGridStep(radiusX);
-        int zStep = calculateZGridStep(radiusZ);
+        int xStep = calculateRadiusGridStep(radiusX);
+        int zStep = calculateRadiusGridStep(radiusZ);
 
         for (int dx = negX; dx <= posX; dx += xStep) {
             double ratio = dx / radiusX;
@@ -321,16 +323,14 @@ public class CylinderRenderer extends RegionRenderer<CylinderRegion> {
         }
     }
 
-    private int calculateXGridStep(double radiusX) {
-        int step = Math.max(1, (int)(radiusX / settings.getCylinderRadiusGridDivision()));
-        if (settings.getCylinderMaxGridSpacing() != -1) step = Math.min(step, settings.getCylinderMaxGridSpacing());
-        return step;
+    private int calculateRadiusGridStep(double radius) {
+        int step = Math.max(1, (int) (radius / Math.max(1, settings.getCylinderRadiusGridDivision())));
+        return limitGridSpacing(step, settings.getCylinderMaxGridSpacing(), 2.0 * radius, MAX_GRID_LINES);
     }
 
-    private int calculateZGridStep(double radiusZ) {
-        int step = Math.max(1, (int)(radiusZ / settings.getCylinderRadiusGridDivision()));
-        if (settings.getCylinderMaxGridSpacing() != -1) step = Math.min(step, settings.getCylinderMaxGridSpacing());
-        return step;
+    /** One line per block for a flat cylinder, or fewer when that would be too many lines. */
+    private static int calculateFlatGridStep(int radius) {
+        return Math.max(1, (int) Math.ceil(2.0 * radius / MAX_GRID_LINES));
     }
 
     /**

@@ -4,13 +4,17 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.bukkit.entity.Player;
 
 import dev.twme.worldeditdisplay.WorldEditDisplay;
+import dev.twme.worldeditdisplay.event.CUIEventArgs;
 import dev.twme.worldeditdisplay.event.CUIEventDispatcher;
 import dev.twme.worldeditdisplay.region.Region;
 import dev.twme.worldeditdisplay.region.RegionType;
@@ -59,8 +63,15 @@ public class PlayerData {
 
     // Debounced render task
     private static final long MAX_RENDER_DEFER_MS = 250L;
+    private static final long RENDER_DEBOUNCE_TICKS = 1L;
     private TaskWrapper pendingRenderTask;
     private long pendingRenderSince;
+
+    /** CUI events captured on a network thread, waiting to be applied on the player's thread. */
+    private final Queue<CUIEventArgs> queuedCuiEvents = new ConcurrentLinkedQueue<>();
+    private final AtomicBoolean cuiEventDrainScheduled = new AtomicBoolean();
+    /** Set once the player left; late packets must not bring the renderers back. */
+    private volatile boolean closed;
 
     // Color settings
     private String primaryColor;
@@ -91,13 +102,32 @@ public class PlayerData {
     }
 
     /**
+     * Get the PlayerData for a player who just joined. A packet sent while the player was leaving
+     * the previous session may have created data for the old {@link Player} object; that data is
+     * replaced, because its location and connection never update again.
+     */
+    public static PlayerData startSession(Player player) {
+        return playerDataMap.compute(player.getUniqueId(), (uuid, existing) -> {
+            if (existing != null && existing.player == player) return existing;
+            if (existing != null) existing.close();
+            return new PlayerData(player);
+        });
+    }
+
+    /**
      * Remove PlayerData for a player when they leave
      */
     public static void removePlayerData(UUID uuid) {
         PlayerData data = playerDataMap.remove(uuid);
         if (data != null) {
-            data.cancelPendingRender();
+            data.close();
         }
+    }
+
+    private void close() {
+        closed = true;
+        queuedCuiEvents.clear();
+        cancelPendingRender();
     }
 
     public Player getPlayer() {
@@ -389,12 +419,39 @@ public class PlayerData {
     }
 
     /**
+     * Applies a CUI event on the player's thread.
+     *
+     * <p>CUI messages are captured on a network thread. Applying them there would change regions
+     * and remove renderers while the player's thread is rendering the same region, and shapes
+     * spawned by a renderer that was removed in the meantime could never be removed again.</p>
+     */
+    public void queueCuiEvent(CUIEventArgs event) {
+        if (closed) return;
+        queuedCuiEvents.add(event);
+        if (!cuiEventDrainScheduled.compareAndSet(false, true)) return;
+
+        FoliaScheduler.getEntityScheduler().run(player, WorldEditDisplay.getPlugin(),
+                ignored -> applyQueuedCuiEvents(), () -> cuiEventDrainScheduled.set(false));
+    }
+
+    private void applyQueuedCuiEvents() {
+        // Reset first: an event queued while draining then schedules another drain if needed.
+        cuiEventDrainScheduled.set(false);
+        CUIEventArgs event;
+        while (!closed && (event = queuedCuiEvents.poll()) != null) {
+            dispatcher.raiseEvent(event);
+        }
+    }
+
+    /**
      * 延遲渲染更新（防抖機制）
-     * 每次呼叫時重置計時器，等待 2 ticks（約 100ms）後才執行渲染。
+     * 每次呼叫時重置計時器，等待 1 tick 後才執行渲染；事件本身已延後到下一個 tick 套用，
+     * 因此同一次選取的訊息仍會合併成一次渲染。
      * 若持續收到 CUI 事件（例如每 tick 更新的多重選區），最多延後
      * {@link #MAX_RENDER_DEFER_MS} 就保留既有任務，避免渲染被無限期餓死。
      */
     public synchronized void scheduleRenderUpdate() {
+        if (closed) return;
         long now = System.currentTimeMillis();
         if (pendingRenderTask != null) {
             if (!shouldRestartRenderDebounce(pendingRenderSince, now)) return;
@@ -411,7 +468,7 @@ public class PlayerData {
                         pendingRenderTask = null;
                     }
                     plugin.getRenderManager().updateRender(player);
-                }, null, 2L);
+                }, null, RENDER_DEBOUNCE_TICKS);
     }
 
     /**

@@ -58,12 +58,12 @@ public class ParticlePolygonRenderer extends ParticleRenderer<PolygonRegion> {
             // Bottom edge segment (block centre at minY)
             Vector3 bottomFrom = new Vector3(p.getX() + cx, minY, p.getZ() + cz);
             Vector3 bottomTo = new Vector3(next.getX() + cx, minY, next.getZ() + cz);
-            edgePoints.addAll(interpolateLine(bottomFrom, bottomTo, edgeDensity));
+            addEdge(bottomFrom, bottomTo);
 
             // Top edge segment (block centre at topY = maxY + 1)
             Vector3 topFrom = new Vector3(p.getX() + cx, topY, p.getZ() + cz);
             Vector3 topTo = new Vector3(next.getX() + cx, topY, next.getZ() + cz);
-            edgePoints.addAll(interpolateLine(topFrom, topTo, edgeDensity));
+            addEdge(topFrom, topTo);
         }
 
         // ── Vertical lines at each vertex centre (x+0.5/z+0.5, matching TextDisplay) ──
@@ -74,11 +74,11 @@ public class ParticlePolygonRenderer extends ParticleRenderer<PolygonRegion> {
             double cx = 0.5, cz = 0.5;
             Vector3 bottom = new Vector3(p.getX() + cx, minY, p.getZ() + cz);
             Vector3 top = new Vector3(p.getX() + cx, topY, p.getZ() + cz);
-            edgePoints.addAll(interpolateLine(bottom, top, edgeDensity));
+            addEdge(bottom, top);
         }
 
         // ── Vertex markers: full-height column at each vertex (matching TextDisplay PolygonRenderer.renderVertexMarkers) ──
-        Color vertexColor = settings.getPolygonVertexColor();
+        Color vertexColor = markerColor(region, 2, settings.getPolygonVertexColor());
         for (int i = 0; i < n; i++) {
             Vector2 p = points2d.get(i);
             if (p == null) continue;

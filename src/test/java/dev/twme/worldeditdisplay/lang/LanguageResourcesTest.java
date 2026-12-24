@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.yaml.snakeyaml.Yaml;
@@ -35,6 +36,16 @@ class LanguageResourcesTest {
                 }
             }
         }
+    }
+
+    @Test
+    void clientLocalesFindTheClosestLanguage() {
+        Set<String> available = Set.copyOf(LanguageManager.DEFAULT_LANGUAGES);
+        Map<String, String> expected = Map.of(
+                "zh_tw", "zh_tw", "zh_HK", "zh_tw", "zh_cn", "zh_cn", "zh-SG", "zh_cn",
+                "en_us", "en_us", "en_gb", "en_us", "de_de", "zh_tw", "", "zh_tw");
+        expected.forEach((locale, language) ->
+                assertEquals(language, LanguageManager.matchLanguage(available, locale, "zh_tw"), locale));
     }
 
     @SuppressWarnings("unchecked")

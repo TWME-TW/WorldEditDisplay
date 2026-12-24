@@ -95,6 +95,25 @@ public abstract class RegionRenderer<T extends Region> {
      */
     public abstract void render(T region);
 
+    /** Most straight grid lines, and most rings, that a small maximum spacing may produce per axis. */
+    static final int MAX_GRID_LINES = 64;
+    static final int MAX_GRID_RINGS = 24;
+
+    /**
+     * Applies a {@code max_grid_spacing} setting to the spacing derived from the grid division.
+     * On large selections the setting is loosened, because every line is several entities on the
+     * client: one line per block on a 400 block cuboid would be close to ten thousand.
+     *
+     * @param spacing    spacing derived from the grid division
+     * @param maxSpacing configured maximum; zero or less means no maximum
+     * @param length     length covered by the grid
+     * @param maxLines   most lines the maximum spacing may produce
+     */
+    static int limitGridSpacing(int spacing, int maxSpacing, double length, int maxLines) {
+        if (maxSpacing <= 0) return spacing;
+        return Math.min(spacing, Math.max(maxSpacing, (int) Math.ceil(length / maxLines)));
+    }
+
     /**
      * Get the type of region this renderer supports
      */
@@ -107,7 +126,7 @@ public abstract class RegionRenderer<T extends Region> {
     /**
      * Remove all shapes and clear the pool
      */
-    public void clear() {
+    public synchronized void clear() {
         renderOrigin = null;
         Runnable removeAll = () -> {
             for (Shape shape : shapes) {
@@ -122,8 +141,9 @@ public abstract class RegionRenderer<T extends Region> {
         try {
             if (bedrockViewer) {
                 GeyserPrimitiveText.batch(removeAll);
-            } else {
-                removeAll.run();
+            } else if (!shapes.isEmpty()) {
+                // One packet for all shapes instead of one per shape.
+                plugin.getPacketShapeFactory().batch(removeAll);
             }
         } catch (RuntimeException | LinkageError e) {
             plugin.getLogger().log(Level.WARNING, "Failed to remove shapes", e);
@@ -317,7 +337,7 @@ public abstract class RegionRenderer<T extends Region> {
      * and teleports all shape entities to the player's feet if so.
      * This prevents TextDisplay entities from exceeding their view range.
      */
-    public int rebaseOriginIfNeeded() {
+    public synchronized int rebaseOriginIfNeeded() {
         if (shapes.isEmpty() || lastRebaseOrigin == null) return 0;
 
         Location playerLoc = player.getLocation();
@@ -328,18 +348,25 @@ public abstract class RegionRenderer<T extends Region> {
         newOrigin.setYaw(0);
         newOrigin.setPitch(0);
 
-        int rebasedShapes = 0;
-        for (Shape shape : shapes) {
-            try {
-                shape.teleportOrigin(newOrigin.getX(), newOrigin.getY(), newOrigin.getZ());
-                rebasedShapes++;
-            } catch (Exception e) {
-                plugin.getLogger().log(Level.WARNING, "Failed to rebase shape origin", e);
+        int[] rebasedShapes = {0};
+        Runnable rebaseAll = () -> {
+            for (Shape shape : shapes) {
+                try {
+                    shape.teleportOrigin(newOrigin.getX(), newOrigin.getY(), newOrigin.getZ());
+                    rebasedShapes[0]++;
+                } catch (Exception e) {
+                    plugin.getLogger().log(Level.WARNING, "Failed to rebase shape origin", e);
+                }
             }
+        };
+        if (bedrockViewer) {
+            rebaseAll.run();
+        } else {
+            plugin.getPacketShapeFactory().batch(rebaseAll);
         }
 
         lastRebaseOrigin = newOrigin.clone();
-        return rebasedShapes;
+        return rebasedShapes[0];
     }
 
     static boolean isSameLoadedWorld(Location first, Location second) {

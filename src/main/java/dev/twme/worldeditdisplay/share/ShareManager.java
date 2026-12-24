@@ -2,6 +2,10 @@ package dev.twme.worldeditdisplay.share;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -50,6 +54,8 @@ public class ShareManager {
     private final Map<UUID, Set<UUID>> viewerToSharers = new ConcurrentHashMap<>();
 
     private final File dataFile;
+    /** Whether accepted shares changed since the last successful save. */
+    private volatile boolean dirty;
 
     public ShareManager(WorldEditDisplay plugin) {
         this.plugin = plugin;
@@ -109,6 +115,7 @@ public class ShareManager {
 
         activeShares.computeIfAbsent(sharer, k -> ConcurrentHashMap.newKeySet()).add(viewer);
         viewerToSharers.computeIfAbsent(viewer, k -> ConcurrentHashMap.newKeySet()).add(sharer);
+        dirty = true;
         save();
         return true;
     }
@@ -134,8 +141,9 @@ public class ShareManager {
                 if (targetSharers.isEmpty()) viewerToSharers.remove(target);
             }
             changed = true;
+            dirty = true;
         }
-        if (changed) save();
+        save();
         return changed;
     }
 
@@ -161,6 +169,7 @@ public class ShareManager {
             viewerSharers.remove(sharer);
             if (viewerSharers.isEmpty()) viewerToSharers.remove(viewer);
         }
+        dirty = true;
         save();
         return true;
     }
@@ -308,7 +317,14 @@ public class ShareManager {
 
     // ─── Persistence ─────────────────────────────────────────────────────────
 
-    public void save() {
+    /**
+     * Saves accepted shares if they changed. Called from commands and from the asynchronous
+     * auto-save, which also retries a save that failed.
+     */
+    public synchronized void save() {
+        if (!dirty) return;
+        // Reset first: a change made while saving is then written by the next save.
+        dirty = false;
         YamlConfiguration yaml = new YamlConfiguration();
         for (Map.Entry<UUID, Set<UUID>> entry : activeShares.entrySet()) {
             if (entry.getValue().isEmpty()) continue;
@@ -317,11 +333,23 @@ public class ShareManager {
             yaml.set("shares." + entry.getKey().toString(), viewers);
         }
         try {
-            yaml.save(dataFile);
+            // Write a separate file first, so that a crash while saving cannot truncate the data.
+            File temporaryFile = new File(dataFile.getPath() + ".tmp");
+            yaml.save(temporaryFile);
+            replaceFile(temporaryFile.toPath(), dataFile.toPath());
         } catch (IOException e) {
+            dirty = true;
             if (plugin != null) {
                 plugin.getLogger().log(Level.WARNING, "Failed to save share_data.yml", e);
             }
+        }
+    }
+
+    private static void replaceFile(Path source, Path target) throws IOException {
+        try {
+            Files.move(source, target, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 

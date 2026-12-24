@@ -78,6 +78,15 @@ public final class WorldEditDisplayIntegrationPlugin extends JavaPlugin {
             sendCui(player, "u|0");
             return true;
         }
+        if (arguments.length > 1 && arguments[0].equalsIgnoreCase("send")) {
+            // Raw CUI messages, for example the multi-region messages sent by ClipboardCUI.
+            for (int index = 1; index < arguments.length; index++) sendCui(player, arguments[index]);
+            return true;
+        }
+        if (arguments.length > 1 && arguments[0].equalsIgnoreCase("churn")) {
+            churnRegions(player, Integer.parseInt(arguments[1]));
+            return true;
+        }
         if (arguments.length > 0 && arguments[0].equalsIgnoreCase("deselect")) {
             // WorldEdit's //sel (without a selector argument) clears the selector and
             // describes it with only the shape event; it does not send any point events.
@@ -109,6 +118,35 @@ public final class WorldEditDisplayIntegrationPlugin extends JavaPlugin {
             );
         }, 20L);
         return true;
+    }
+
+    /**
+     * Replaces and clears large regions every tick, so that new CUI messages arrive while earlier
+     * ones are still being rendered. Everything is cleared at the end; nothing may stay visible.
+     */
+    private void churnRegions(Player player, int ticks) {
+        int x = player.getLocation().getBlockX();
+        int y = player.getLocation().getBlockY();
+        int z = player.getLocation().getBlockZ();
+        java.util.UUID region = new java.util.UUID(0L, 1L);
+        int[] tick = {0};
+        getServer().getScheduler().runTaskTimer(this, task -> {
+            int step = tick[0]++;
+            if (step >= ticks) {
+                task.cancel();
+                sendCui(player, "+s|clear");
+                sendCui(player, "s|cuboid");
+                getServer().getScheduler().runTaskLater(this, () -> player.sendMessage("WED_CHURN_DONE"), 20L);
+                return;
+            }
+            int size = 20 + step % 7;
+            for (String prefix : List.of("+", "")) {
+                sendCui(player, prefix.isEmpty() ? "s|cuboid" : "+s|cuboid|" + region);
+                sendCui(player, prefix + "p|0|" + x + "|" + y + "|" + z + "|1");
+                sendCui(player, prefix + "p|1|" + (x + size) + "|" + (y + size) + "|" + (z + size) + "|1");
+            }
+            if (step % 3 == 2) sendCui(player, "+s|clear|" + region);
+        }, 1L, 1L);
     }
 
     private void sendCui(Player player, String message) {

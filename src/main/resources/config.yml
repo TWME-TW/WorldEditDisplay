@@ -106,7 +106,7 @@ renderer:
     
     # Grid Density Settings
     height_grid_division: 10            # Height grid division (height / this value = grid step)
-    max_grid_spacing: -1                # Maximum grid spacing (-1 for unlimited)
+    max_grid_spacing: -1                # Maximum grid spacing (0 or less for unlimited); widened on huge selections to limit entities
   
   # Cylinder Renderer Settings
   cylinder:
@@ -222,7 +222,8 @@ particle_fallback:
   enabled: true
   # How often to re-send particles (in ticks, 20 ticks = 1 second)
   update_interval: 20
-  # Maximum distance (blocks) for particles to be visible to a viewer
+  # Maximum distance (blocks) for particles to be visible to a viewer.
+  # Each selection sends at most 800 particles per update; denser outlines are thinned out.
   max_render_distance: 64
   # Edge particle density (particles per block of edge length, range 0.25 – 4.0)
   edge_density: 1.0

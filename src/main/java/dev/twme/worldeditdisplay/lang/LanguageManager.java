@@ -7,8 +7,12 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -25,9 +29,11 @@ public class LanguageManager {
     static final List<String> DEFAULT_LANGUAGES = List.of("zh_tw", "zh_cn", "en_us");
 
     private final WorldEditDisplay plugin;
-    private final Map<String, YamlConfiguration> languages = new HashMap<>();
-    private final Map<UUID, String> playerLanguages = new HashMap<>();
-    private String defaultLanguage = "en_us";
+    private final Map<String, YamlConfiguration> languages = new ConcurrentHashMap<>();
+    /** Languages chosen with /wedisplay lang; everyone else follows their client. */
+    private final Map<UUID, String> playerLanguages = new ConcurrentHashMap<>();
+    private volatile String defaultLanguage = "en_us";
+    private volatile boolean autoDetect = true;
 
     public LanguageManager(WorldEditDisplay plugin) {
         this.plugin = plugin;
@@ -44,10 +50,19 @@ public class LanguageManager {
         // Load default language files
         loadDefaultLanguages();
 
-        // Get default language from config
-        defaultLanguage = plugin.getConfig().getString("language.default", "en_us");
+        loadConfig();
 
         plugin.getLogger().info("Language system initialized, default language: " + defaultLanguage);
+    }
+
+    private void loadConfig() {
+        String configured = normalize(plugin.getConfig().getString("language.default", "en_us"));
+        if (!languages.containsKey(configured)) {
+            plugin.getLogger().warning("Unknown language.default '" + configured + "', using en_us");
+            configured = "en_us";
+        }
+        defaultLanguage = configured;
+        autoDetect = plugin.getConfig().getBoolean("language.auto_detect", true);
     }
 
     /**
@@ -108,18 +123,21 @@ public class LanguageManager {
     }
 
     /**
-     * Reload all languages
+     * Reload all languages and the language settings. Call after the plugin config was reloaded.
      */
     public void reload() {
-        languages.clear();
+        // Loading replaces each language in place, so messages stay available during the reload.
         loadDefaultLanguages();
+        loadConfig();
     }
 
     /**
      * Get player's language
      */
     public String getPlayerLanguage(Player player) {
-        return playerLanguages.getOrDefault(player.getUniqueId(), getClientLanguage(player));
+        String chosen = playerLanguages.get(player.getUniqueId());
+        if (chosen != null) return chosen;
+        return autoDetect ? getClientLanguage(player) : defaultLanguage;
     }
 
     /**
@@ -141,23 +159,42 @@ public class LanguageManager {
      */
     private String getClientLanguage(Player player) {
         try {
-            String clientLocale = player.getLocale();
-            clientLocale = clientLocale.toLowerCase().replace("-", "_");
-
-            // check if exact match exists
-            if (languages.containsKey(clientLocale)) return clientLocale;
-
-            // fallback: just use language code (like zh)
-            int separatorIndex = clientLocale.indexOf('_');
-            String langCode = separatorIndex == -1 ? clientLocale : clientLocale.substring(0, separatorIndex);
-            for (String lang : languages.keySet()) {
-                if (lang.startsWith(langCode)) return lang;
-            }
+            return matchLanguage(languages.keySet(), player.getLocale(), defaultLanguage);
         } catch (Exception e) {
             plugin.getLogger().log(Level.WARNING, "Failed to get player language settings", e);
         }
 
         return defaultLanguage; // fallback to default
+    }
+
+    /**
+     * Finds the closest available language for a client locale: the same locale, then the same
+     * language in another region, then {@code fallback}.
+     */
+    static String matchLanguage(Set<String> available, String clientLocale, String fallback) {
+        String locale = normalize(clientLocale);
+        if (available.contains(locale)) return locale;
+
+        // Hong Kong and Macau read Traditional Chinese; the other Chinese locales are Simplified.
+        if (locale.equals("zh") || locale.startsWith("zh_")) {
+            String chinese = locale.equals("zh_hk") || locale.equals("zh_mo") ? "zh_tw" : "zh_cn";
+            if (available.contains(chinese)) return chinese;
+        }
+
+        String languagePrefix = locale.split("_", 2)[0] + "_";
+        for (String language : new TreeSet<>(available)) {
+            if (language.startsWith(languagePrefix)) return language;
+        }
+        return fallback;
+    }
+
+    private static String normalize(String locale) {
+        return locale == null ? "" : locale.toLowerCase(Locale.ROOT).replace('-', '_');
+    }
+
+    /** Whether messages follow the language of the client. */
+    public boolean isAutoDetect() {
+        return autoDetect;
     }
 
     /**

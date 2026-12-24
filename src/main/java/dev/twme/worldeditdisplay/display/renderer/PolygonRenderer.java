@@ -89,9 +89,8 @@ public class PolygonRenderer extends RegionRenderer<PolygonRegion> {
     }
 
     private int calculateGridStep(int height) {
-        int step = Math.max(1, height / settings.getPolygonHeightGridDivision());
-        if (settings.getPolygonMaxGridSpacing() != -1) step = Math.min(step, settings.getPolygonMaxGridSpacing());
-        return step;
+        int step = Math.max(1, height / Math.max(1, settings.getPolygonHeightGridDivision()));
+        return limitGridSpacing(step, settings.getPolygonMaxGridSpacing(), height, MAX_GRID_RINGS);
     }
 
     private void renderPolygonEdges(List<Vector2> points, int y, Color color, float thickness) {
