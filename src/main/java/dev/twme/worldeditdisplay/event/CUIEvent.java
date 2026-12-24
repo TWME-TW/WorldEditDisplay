@@ -94,7 +94,7 @@ public abstract class CUIEvent {
     }
 
     public int getInt(int index) {
-        return (int) Float.parseFloat(this.params.get(index));
+        return (int) Double.parseDouble(this.params.get(index));
     }
 
     public double getDouble(int index) {

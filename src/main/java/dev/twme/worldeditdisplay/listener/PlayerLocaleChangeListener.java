@@ -9,7 +9,7 @@ import dev.twme.worldeditdisplay.WorldEditDisplay;
 
 /**
  * Listens for players changing client language.
- * Updates the player's language in the plugin.
+ * Makes the plugin follow the new client language.
  */
 public class PlayerLocaleChangeListener implements Listener {
 
@@ -21,12 +21,10 @@ public class PlayerLocaleChangeListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerLocaleChange(PlayerLocaleChangeEvent event) {
-        String newLocale = event.getLocale().toLowerCase().replace("-", "_");
-
-        // Update player language
-        plugin.getLanguageManager().setPlayerLanguage(
-                event.getPlayer().getUniqueId(),
-                newLocale
-        );
+        // Changing the client language replaces a language chosen with /wedisplay lang. The client
+        // language itself is looked up for each message, so nothing has to be stored here.
+        if (plugin.getLanguageManager().isAutoDetect()) {
+            plugin.getLanguageManager().removePlayerLanguage(event.getPlayer().getUniqueId());
+        }
     }
 }
