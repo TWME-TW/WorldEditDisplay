@@ -54,6 +54,7 @@ public class OutboundPacketListener implements PacketListener {
         byte[] data = packet.getData();
         String message = new String(data, StandardCharsets.UTF_8);
         Player player = event.getPlayer();
+        if (player == null) return;
 
         // Skip if player lacks permission
         if (!player.hasPermission("worldeditdisplay.use")) return;
@@ -65,16 +66,14 @@ public class OutboundPacketListener implements PacketListener {
             MessageUtil.sendTranslated(player, "command.wedisplay.debug.cui_message", message);
         }
 
-        if (!shouldUseServerRenderer(playerData)) return;
-
-        event.setCancelled(true); // cancel packet sending
+        // The client mod draws the selection itself when it is active. The event is still tracked,
+        // because players watching a shared selection depend on it.
+        if (shouldUseServerRenderer(playerData)) event.setCancelled(true);
 
         ParsedCuiMessage parsed = parseCuiMessage(message);
         if (parsed == null) return;
 
-        // Dispatch CUI event
-        CUIEventArgs eventArgs = new CUIEventArgs(playerData, parsed.multi(), parsed.type(), parsed.params());
-        playerData.getDispatcher().raiseEvent(eventArgs);
+        playerData.queueCuiEvent(new CUIEventArgs(playerData, parsed.multi(), parsed.type(), parsed.params()));
     }
 
     static boolean shouldUseServerRenderer(PlayerData playerData) {

@@ -243,6 +243,7 @@ public class PlayerSettingsCommand implements TabExecutor {
         PlayerData data = PlayerData.getPlayerData(player);
         boolean serverRendererActive = data.isRenderingEnabled() && !data.isNativeCuiActive();
         boolean newState = !serverRendererActive;
+        boolean clientModWasDrawing = data.isNativeCuiActive();
 
         data.setRenderingEnabled(newState);
         data.setServerRendererForced(newState);
@@ -250,11 +251,12 @@ public class PlayerSettingsCommand implements TabExecutor {
 
         if (newState) {
             MessageUtil.sendTranslated(player, "command.wedisplay.toggle.enabled");
+            if (clientModWasDrawing) CuiProtocolUtil.clearClientRegions(player);
             plugin.getRenderManager().updateRender(player);
             CuiProtocolUtil.requestSelectionRefresh(player);
         } else {
             MessageUtil.sendTranslated(player, "command.wedisplay.toggle.disabled");
-            plugin.getRenderManager().clearRender(player.getUniqueId());
+            plugin.getRenderManager().updateRender(player);
             if (data.isNativeCuiActive()) {
                 CuiProtocolUtil.requestSelectionRefresh(player);
             }

@@ -89,16 +89,9 @@ public class CUIEventSelection extends CUIEvent {
             }
         } else {
             // 非多重選區模式：只影響一般選區
-            // 在設定新選區之前，先清除舊選區的渲染（僅清除主選區 renderer，不影響 multi）
-            Region oldRegion = playerData.getSelection();
-            boolean hadPreviousSelection = oldRegion != null;
-            if (oldRegion != null && region != null) {
-                RenderManager rm = getRenderManager();
-                if (rm != null) {
-                    rm.clearMainRender(playerData.getPlayer().getUniqueId());
-                }
-            }
-            
+            // 既有的 renderer 不在這裡清除：WorldEdit 對 //shift、//expand 等指令也會重送整個
+            // 選區，保留 renderer 才能沿用或平移現有線段，而不是全部刪除後重新生成。
+            boolean hadPreviousSelection = playerData.getSelection() != null;
             playerData.setSelection(region);
             // WorldEdit describes a deselected region with a shape event and no
             // following points. Schedule now so that shape-only updates clear shared
