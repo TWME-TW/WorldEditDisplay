@@ -55,6 +55,8 @@ public class SharedRenderSettings extends PlayerRenderSettings {
     @Override public Color getCuboidPoint1Color() { return tintColor; }
     @Override public Color getCuboidPoint2Color() { return tintColor; }
     @Override public Color getCuboidGridColor()   { return tintColor; }
+    @Override public Color getParticlePoint1Color() { return tintColor; }
+    @Override public Color getParticlePoint2Color() { return tintColor; }
 
     // ─── Cylinder colours ────────────────────────────────────────────────────
     @Override public Color getCylinderCircleColor()     { return tintColor; }

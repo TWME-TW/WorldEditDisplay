@@ -1,5 +1,6 @@
 package dev.twme.worldeditdisplay.display.particle;
 
+import org.bukkit.Color;
 import org.bukkit.entity.Player;
 
 import dev.twme.worldeditdisplay.WorldEditDisplay;
@@ -47,9 +48,11 @@ public class ParticleCylinderRenderer extends ParticleRenderer<CylinderRegion> {
         // Extend maxY by +1 to fully encompass the last block (same as CuboidRenderer)
         double topY = maxY + 1.0;
 
+        Color centerColor = markerColor(region, 2, settings.getCylinderCenterColor());
+
         // If both radii are zero, just show the center point as a marker box
         if (radiusX <= 0 || radiusZ <= 0) {
-            renderPointMarkerBox(Vector3.at(cx, (minY + topY) / 2.0, cz), settings.getCylinderCenterColor());
+            renderPointMarkerBox(center, centerColor);
             return;
         }
 
@@ -59,9 +62,9 @@ public class ParticleCylinderRenderer extends ParticleRenderer<CylinderRegion> {
         java.util.List<Vector3> middleRing = computeRingPoints(cx, 0, cz, ringRadiusX, ringRadiusZ, midY);
         java.util.List<Vector3> lowerRing = computeRingPoints(cx, 0, cz, ringRadiusX, ringRadiusZ, minY);
 
-        edgePoints.addAll(upperRing);
-        edgePoints.addAll(middleRing);
-        edgePoints.addAll(lowerRing);
+        upperRing.forEach(this::addPoint);
+        middleRing.forEach(this::addPoint);
+        lowerRing.forEach(this::addPoint);
 
         // ── 8 vertical lines connecting rings + top/bottom lid 米字 spokes ──
         Vector3 centerTop = new Vector3(cx, topY, cz);
@@ -78,18 +81,16 @@ public class ParticleCylinderRenderer extends ParticleRenderer<CylinderRegion> {
             Vector3 bottom = lowerRing.get(idx);
 
             // Side vertical line (connecting top ring ↔ bottom ring)
-            edgePoints.addAll(interpolateLine(bottom, top, edgeDensity));
+            addEdge(bottom, top);
 
             // Top lid spoke (center → ring)
-            edgePoints.addAll(interpolateLine(centerTop, top, edgeDensity));
+            addEdge(centerTop, top);
 
             // Bottom lid spoke (center → ring)
-            edgePoints.addAll(interpolateLine(centerBottom, bottom, edgeDensity));
+            addEdge(centerBottom, bottom);
         }
 
-        // ── Center marker (1×1×1 box matching TextDisplay CylinderRenderer's renderCube with size 1.03) ──
-        renderPointMarkerBox(
-                Vector3.at(cx, (minY + topY) / 2.0, cz),
-                settings.getCylinderCenterColor());
+        // ── Center marker: a box around the centre block, like TextDisplay CylinderRenderer ──
+        renderPointMarkerBox(center, centerColor);
     }
 }

@@ -39,10 +39,10 @@ public class ParticleCuboidRenderer extends ParticleRenderer<CuboidRegion> {
 
         // ── Point markers (1×1×1 box frames with DUST, matching TextDisplay style) ───
         if (point1 != null) {
-            renderPointMarkerBox(point1, settings.getCuboidPoint1Color());
+            renderPointMarkerBox(point1, markerColor(region, 2, settings.getParticlePoint1Color()));
         }
         if (point2 != null) {
-            renderPointMarkerBox(point2, settings.getCuboidPoint2Color());
+            renderPointMarkerBox(point2, markerColor(region, 3, settings.getParticlePoint2Color()));
         }
 
         if (!region.isDefined()) return;
@@ -54,40 +54,6 @@ public class ParticleCuboidRenderer extends ParticleRenderer<CuboidRegion> {
         Vector3 max = regionBox.getMax();
 
         // Match CuboidRenderer's offset: max coordinates + 1 to encompass full blocks
-        double minX = min.getX();
-        double minY = min.getY();
-        double minZ = min.getZ();
-        double maxX = max.getX() + 1.0;
-        double maxY = max.getY() + 1.0;
-        double maxZ = max.getZ() + 1.0;
-
-        // ── 8 corners ────────────────────────────────────────────────────
-        Vector3 v000 = Vector3.at(minX, minY, minZ);
-        Vector3 v001 = Vector3.at(minX, minY, maxZ);
-        Vector3 v010 = Vector3.at(minX, maxY, minZ);
-        Vector3 v011 = Vector3.at(minX, maxY, maxZ);
-        Vector3 v100 = Vector3.at(maxX, minY, minZ);
-        Vector3 v101 = Vector3.at(maxX, minY, maxZ);
-        Vector3 v110 = Vector3.at(maxX, maxY, minZ);
-        Vector3 v111 = Vector3.at(maxX, maxY, maxZ);
-
-        // ── 12 edges (interpolated) ──────────────────────────────────────
-        // Bottom face
-        edgePoints.addAll(interpolateLine(v000, v001, edgeDensity));
-        edgePoints.addAll(interpolateLine(v000, v100, edgeDensity));
-        edgePoints.addAll(interpolateLine(v001, v101, edgeDensity));
-        edgePoints.addAll(interpolateLine(v100, v101, edgeDensity));
-
-        // Top face
-        edgePoints.addAll(interpolateLine(v010, v011, edgeDensity));
-        edgePoints.addAll(interpolateLine(v010, v110, edgeDensity));
-        edgePoints.addAll(interpolateLine(v011, v111, edgeDensity));
-        edgePoints.addAll(interpolateLine(v110, v111, edgeDensity));
-
-        // Vertical edges
-        edgePoints.addAll(interpolateLine(v000, v010, edgeDensity));
-        edgePoints.addAll(interpolateLine(v001, v011, edgeDensity));
-        edgePoints.addAll(interpolateLine(v100, v110, edgeDensity));
-        edgePoints.addAll(interpolateLine(v101, v111, edgeDensity));
+        addBoxEdges(min, new Vector3(max.getX() + 1.0, max.getY() + 1.0, max.getZ() + 1.0), this::addEdge);
     }
 }

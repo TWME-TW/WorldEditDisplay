@@ -476,6 +476,9 @@ public class PlayerRenderSettings {
     public Color getCuboidEdgeColor() { return cuboidEdgeColor != null ? cuboidEdgeColor : serverSettings.getCuboidEdgeColor(); }
     public Color getCuboidPoint1Color() { return cuboidPoint1Color != null ? cuboidPoint1Color : serverSettings.getCuboidPoint1Color(); }
     public Color getCuboidPoint2Color() { return cuboidPoint2Color != null ? cuboidPoint2Color : serverSettings.getCuboidPoint2Color(); }
+    /** Particle markers: the player's own cuboid marker colour, or the particle_fallback default. */
+    public Color getParticlePoint1Color() { return cuboidPoint1Color != null ? cuboidPoint1Color : serverSettings.getParticlePoint1Color(); }
+    public Color getParticlePoint2Color() { return cuboidPoint2Color != null ? cuboidPoint2Color : serverSettings.getParticlePoint2Color(); }
     public Color getCuboidGridColor() { return cuboidGridColor != null ? cuboidGridColor : serverSettings.getCuboidGridColor(); }
     public boolean isCuboidFillEnabled() { return cuboidFillEnabled != null ? cuboidFillEnabled : serverSettings.isCuboidFillEnabled(); }
     public Color getCuboidFillColor() { return cuboidFillColor != null ? cuboidFillColor : serverSettings.getCuboidFillColor(); }

@@ -64,18 +64,19 @@ public class ParticlePolyhedronRenderer extends ParticleRenderer<PolyhedronRegio
                     Vector3 vB = vertices.get(max);
                     Vector3 offsetA = new Vector3(vA.getX() + 0.5, vA.getY() + 0.5, vA.getZ() + 0.5);
                     Vector3 offsetB = new Vector3(vB.getX() + 0.5, vB.getY() + 0.5, vB.getZ() + 0.5);
-                    edgePoints.addAll(interpolateLine(offsetA, offsetB, edgeDensity));
+                    addEdge(offsetA, offsetB);
                 }
             }
         }
 
         // ── Vertex markers (small cubes matching TextDisplay PolyhedronRenderer.renderVertices) ──
-        Color vertexColor = settings.getPolyhedronVertexColor();
+        Color vertexColor = markerColor(region, 2, settings.getPolyhedronVertexColor());
+        Color vertex0Color = markerColor(region, 3, settings.getPolyhedronVertex0Color());
         double vertexSize = settings.getPolyhedronVertexSize();
         for (int i = 0; i < vertices.size(); i++) {
             Vector3 v = vertices.get(i);
             if (v == null) continue;
-            Color color = (i == 0) ? settings.getPolyhedronVertex0Color() : vertexColor;
+            Color color = (i == 0) ? vertex0Color : vertexColor;
             Vector3 markerPos = new Vector3(v.getX() + 0.5, v.getY() + 0.5, v.getZ() + 0.5);
             renderSmallCube(markerPos, color, vertexSize);
         }

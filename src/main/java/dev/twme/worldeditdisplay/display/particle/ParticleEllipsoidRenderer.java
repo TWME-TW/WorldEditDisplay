@@ -59,7 +59,7 @@ public class ParticleEllipsoidRenderer extends ParticleRenderer<EllipsoidRegion>
             double angle = 2.0 * Math.PI * i / segments;
             double x = centreX + rx * Math.cos(angle);
             double z = centreZ + rz * Math.sin(angle);
-            edgePoints.add(new Vector3(x, centreY, z));
+            addPoint(new Vector3(x, centreY, z));
         }
 
         // ── 4 Vertical rings (rotated around Y axis) ───────────────────────
@@ -78,7 +78,7 @@ public class ParticleEllipsoidRenderer extends ParticleRenderer<EllipsoidRegion>
                 double y = centreY + ry * sinA;
                 double z = centreZ + rz * cosA * sinT;
 
-                edgePoints.add(new Vector3(x, y, z));
+                addPoint(new Vector3(x, y, z));
             }
         }
 
@@ -88,6 +88,6 @@ public class ParticleEllipsoidRenderer extends ParticleRenderer<EllipsoidRegion>
         // Particle: point = block-min corner = (cx, cy, cz)
         //   → renderPointMarkerBox draws from (cx-0.03, cy-0.03, cz-0.03) to (cx+1.03, cy+1.03, cz+1.03) ✅
         renderPointMarkerBox(new Vector3(cx, cy, cz),
-                settings.getEllipsoidCenterColor());
+                markerColor(region, 2, settings.getEllipsoidCenterColor()));
     }
 }
