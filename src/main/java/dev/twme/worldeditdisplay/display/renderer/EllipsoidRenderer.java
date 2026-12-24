@@ -96,9 +96,8 @@ public class EllipsoidRenderer extends RegionRenderer<EllipsoidRegion> {
     }
 
     private int calculateGridStep(double radius) {
-        int step = Math.max(1, (int) Math.ceil(2.0 * radius / settings.getEllipsoidRadiusGridDivision()));
-        if (settings.getEllipsoidMaxGridSpacing() != -1) step = Math.min(step, settings.getEllipsoidMaxGridSpacing());
-        return step;
+        int step = Math.max(1, (int) Math.ceil(2.0 * radius / Math.max(1, settings.getEllipsoidRadiusGridDivision())));
+        return limitGridSpacing(step, settings.getEllipsoidMaxGridSpacing(), 2.0 * radius, MAX_GRID_RINGS);
     }
 
     private int calculateEllipseSegments(double r1, double r2) {
